@@ -13,6 +13,7 @@ nav{display:flex;gap:6px;padding:0 12px 10px;overflow-x:auto}nav button{flex:1;w
 main{padding:0 12px 40px;max-width:680px;margin:auto}
 .c{background:var(--cd);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px}.r{display:flex;align-items:center;gap:8px;justify-content:space-between}
 input,select,textarea{width:100%;padding:10px;margin:4px 0;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+.r select{width:auto;max-width:150px}
 .b{padding:8px 12px;border:0;border-radius:8px;background:var(--pr);color:#fff;font:inherit;font-size:14px;text-decoration:none;display:inline-block;cursor:pointer}.b.ok{background:var(--ok)}.b.bad{background:var(--bad)}.b.g{background:transparent;color:var(--mu);border:1px solid var(--bd)}
 .m{color:var(--mu);font-size:13px}.p{font-size:12px;padding:2px 8px;border-radius:99px;color:#fff;white-space:nowrap}.a{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .w{background:#fff3cd;color:#664d03;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:14px}
@@ -50,9 +51,9 @@ function vLogin(){$('app').innerHTML=`<div class="ctr">${logo}<h2>خدمة ال�
 async function login(){const{error}=await SB.auth.signInWithPassword({email:em($('u').value),password:$('pw').value});if(error)return toast('البيانات غير صحيحة');init()}
 async function logout(){await SB.auth.signOut();me=null;vLogin()}
 function shell(){
-  const tabs=me.role==='admin'?[['sess','الاجتماع'],['mem','الشباب'],['srv','الخدام'],['ver','الآيات']]:[['today','النهارده'],['att','الحضور']];
-  $('app').innerHTML=`<header>${logo}<b>${esc(me.name)}</b><button class="b g" onclick="logout()">خروج</button></header><nav>${tabs.map(t=>`<button class="${tab===t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</nav><main id="mn">…</main>`;
-  ({sess:tSess,mem:tMem,srv:tSrv,ver:tVer,today:tToday,att:tAtt})[tab]()
+  const tabs=me.role==='admin'?[['sess','الاجتماع'],['att','الحضور'],['stats','تحليل'],['mem','الشباب'],['dist','التوزيع'],['req','الطلبات'],['srv','الخدام'],['ver','الآيات']]:[['today','النهارده'],['att','الحضور'],['mine','شبابي']];
+  $('app').innerHTML=`<header>${logo}<b>${esc(me.name)}</b><button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><nav>${tabs.map(t=>`<button class="${tab===t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</nav><main id="mn">…</main>`;
+  ({sess:tSess,stats:tStats,mem:tMem,dist:tDist,req:tReq,srv:tSrv,ver:tVer,today:tToday,att:tAtt,mine:tMine})[tab]()
 }
 function go(t){tab=t;openId=null;shell()}
 const M=h=>$('mn').innerHTML=h;
@@ -88,7 +89,7 @@ async function tMem(){
   ${ng?`<div class="w">⚠️ ${ng} شاب بدون جنس محدد</div>`:''}${nu?`<div class="w">${nu} شاب غير موزعين على خادم</div>`:''}
   <div class="m" style="margin-bottom:6px">${ms.length} شاب</div>${ms.map(m=>{const sv=window._ps.filter(p=>!m.gender||p.gender===m.gender);return`<div class="c"><b>${esc(m.name)}</b> <span class="m">${esc(m.phone||'')}</span>
   <div class="r">${m.gender?`<span class="m">${G(m.gender)}</span>`:`<select onchange="setG('${m.id}',this.value)"><option value="">حدد الجنس</option><option value="male">ولد</option><option value="female">بنت</option></select>`}
-  <select onchange="setS('${m.id}',this.value)"><option value="">بدون خادم</option>${sv.map(p=>`<option value="${p.id}" ${p.id===m.servant_id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div></div>`}).join('')}`)
+  <select onchange="setS('${m.id}',this.value)"><option value="">بدون خادم</option>${sv.map(p=>`<option value="${p.id}" ${p.id===m.servant_id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div><div class="r"><span class="m">الحالة</span><select onchange="setSt('${m.id}',this.value)">${[['active','نشط'],['periodic','نتصل كل فترة'],['paused','متوقف']].map(o=>`<option value="${o[0]}" ${m.status===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div></div>`}).join('')}`)
 }
 async function setG(id,v){if(!v)return;const{error}=await SB.from('members').update({gender:v}).eq('id',id);error?toast(error.message):tMem()}
 async function setS(id,v){const{error}=await SB.from('members').update({servant_id:v||null}).eq('id',id);error?toast('مينفعش: '+error.message):toast('تم')}
@@ -138,14 +139,14 @@ async function delV(id){await SB.from('verses').delete().eq('id',id);tVer()}
 
 /* ---------- servant: today ---------- */
 async function load(){
-  const[{data:ms},{data:ss},{data:at},{data:fu}]=await Promise.all([SB.from('members').select('*').order('name'),SB.from('sessions').select('*').lte('session_date',today()).order('session_date'),SB.from('attendance').select('session_id,member_id').limit(20000),SB.from('followups').select('*').order('created_at')]);
+  const[{data:ms},{data:ss},{data:at},{data:fu}]=await Promise.all([SB.from('members').select('*').order('name'),SB.from('sessions').select('*').lte('session_date',today()).eq('is_open',false).order('session_date'),allR('attendance','session_id,member_id').then(d=>({data:d})),SB.from('followups').select('*').order('created_at')]);
   const A=new Set((at||[]).map(a=>a.session_id+a.member_id));
   return{ms:ms||[],ss:ss||[],A,fu:fu||[],miss:m=>{let n=0;for(let i=ss.length-1;i>=0&&!A.has(ss[i].id+m.id);i--)n++;return n}}
 }
 async function tToday(){
   const d=await load(),dow=new Date().getDay(),last=d.ss[d.ss.length-1];
   const L=d.ms.filter(m=>m.status!=='paused'&&(!m.paused_until||m.paused_until<=today())).map(m=>({m,n:d.miss(m)})).filter(x=>x.n>0).sort((a,b)=>b.n-a.n);
-  M(`<div class="w">${dow===1||dow===4?'النهارده يوم اجتماع — سجّل حضور شبابك من تبويب «الحضور»':'النهارده يوم افتقاد 🙏 ابدأ بالأطول غيابًا'}</div>${L.length?'':'<div class="c m">مفيش غايبين. الحمد لله 🎉</div>'}
+  M(`${bdH(d.ms,7)}<div class="w">${dow===1||dow===4?'النهارده يوم اجتماع — سجّل حضور شبابك من تبويب «الحضور»':'النهارده يوم افتقاد 🙏 ابدأ بالأطول غيابًا'}</div>${L.length?'':'<div class="c m">مفيش غايبين. الحمد لله 🎉</div>'}
   ${L.map(({m,n})=>{const f=d.fu.filter(x=>x.member_id===m.id).pop(),c=n>=3?'var(--bad)':n===2?'var(--wn)':'var(--mu)';
   return`<div class="c"><div class="r"><b>${esc(m.name)}</b><span class="p" style="background:${c}">غاب ${n}</span></div>${m.notes?`<div class="m">📝 ${esc(m.notes)}</div>`:''}${f?`<div class="m">آخر افتقاد: ${f.followup_date}${f.reason?' — '+esc(f.reason):''}${f.note?' — '+esc(f.note):''}</div>`:''}
   <div class="a">${m.phone?`<a class="b" href="tel:${esc(m.phone)}" onclick="lg('${m.id}','call',1)">📞 اتصال</a><a class="b ok" target="_blank" rel="noopener" href="https://wa.me/${wa(m.phone)}?text=${encodeURIComponent('سلام ونعمة يا '+m.name.split(' ')[0]+' 🌿 وحشتنا في الاجتماع، عامل إيه؟')}" onclick="lg('${m.id}','whatsapp',1)">واتساب</a>`:''}<button class="b g" onclick="openId=openId==='${m.id}'?null:'${m.id}';tToday()">+ تسجيل</button></div>
@@ -154,14 +155,118 @@ async function tToday(){
 async function lg(id,k,r){await SB.from('followups').insert({member_id:id,servant_id:me.id,kind:k,reached:false})}
 async function saveF(id){const{error}=await SB.from('followups').insert({member_id:id,servant_id:me.id,kind:$('fk').value,reached:$('fo').checked,reason:$('fr').value||null,note:$('fn').value.trim()||null});error?toast(error.message):(openId=null,toast('تم الحفظ'),tToday())}
 
-/* ---------- servant: manual attendance ---------- */
-async function tAtt(){
-  const{data:o}=await SB.from('sessions').select('*').eq('is_open',true).limit(1);
-  if(!o||!o.length)return M('<div class="c m">مفيش اجتماع مفتوح. الأدمن بيفتحه من تبويب «الاجتماع».</div>');
-  const s=o[0],[{data:ms},{data:at}]=await Promise.all([SB.from('members').select('id,name').order('name'),SB.from('attendance').select('member_id').eq('session_id',s.id)]),P=new Set((at||[]).map(a=>a.member_id));
-  M(`<div class="m" style="margin-bottom:6px">اجتماع ${s.session_date}</div>${ms.map(m=>`<div class="c r"><b>${esc(m.name)}</b><button class="b ${P.has(m.id)?'ok':'g'}" onclick="tg('${s.id}','${m.id}',${P.has(m.id)})">${P.has(m.id)?'✓ حاضر':'غائب'}</button></div>`).join('')}`)
+/* ===== phase 2 ===== */
+async function allR(t,c){let o=[],i=0;for(;;){const{data,error}=await SB.from(t).select(c).range(i,i+999);if(error||!data)break;o=o.concat(data);if(data.length<1000)break;i+=1000}return o}
+const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const mk=(ss,A)=>m=>{let n=0;for(let i=ss.length-1;i>=0&&!A.has(ss[i].id+m.id);i--)n++;return n};
+function bds(ms,days){const t=new Date();t.setHours(0,0,0,0);return ms.filter(m=>m.birth_day&&m.birth_month).map(m=>{const d=new Date(t.getFullYear(),m.birth_month-1,m.birth_day);if(d<t)d.setFullYear(t.getFullYear()+1);return{m,n:Math.round((d-t)/864e5)}}).filter(x=>x.n<=days).sort((a,b)=>a.n-b.n)}
+const bdH=(ms,days)=>{const L=bds(ms,days);return L.length?`<div class="c"><b>🎂 أعياد ميلاد قريبة</b>${L.map(x=>`<div class="m">${esc(x.m.name)} — ${x.n?'بعد '+x.n+' يوم':'النهارده'}</div>`).join('')}</div>`:''};
+function vPw(){M(`<div class="c"><b>تغيير الرقم السري</b><input id="np" type="password" placeholder="الرقم السري الجديد (٦ على الأقل)"><button class="b ok" onclick="chPw()">حفظ</button></div>`)}
+async function chPw(){const{error}=await SB.auth.updateUser({password:$('np').value});error?toast(error.message):toast('تم التغيير')}
+async function setSt(id,v){const{error}=await SB.from('members').update({status:v}).eq('id',id);error?toast(error.message):toast('تم')}
+
+/* distribution */
+let DP=null;
+async function tDist(){
+  if(!DP){const[{data:ms},{data:ps},{data:bp}]=await Promise.all([SB.from('members').select('id,name,gender,servant_id,status').order('name'),SB.from('profiles').select('id,name,gender').eq('role','servant').eq('active',true),SB.from('banned_pairs').select('*')]);DP={ms:(ms||[]).filter(m=>m.status!=='paused'),ps:ps||[],bp:bp||[],plan:null}}
+  if(!DP.plan)genPlan();draw()
 }
-async function tg(s,m,p){const r=p?await SB.from('attendance').delete().eq('session_id',s).eq('member_id',m):await SB.from('attendance').insert({session_id:s,member_id:m,method:'manual',marked_by:me.id});r.error?toast(r.error.message):tAtt()}
+function genPlan(){const plan={},load={};DP.ps.forEach(p=>load[p.id]=0);
+  for(const g of['male','female']){const S=DP.ps.filter(p=>p.gender===g);if(!S.length)continue;
+    for(const m of sh(DP.ms.filter(m=>m.gender===g))){const ok=S.filter(p=>!DP.bp.some(b=>b.member_id===m.id&&b.servant_id===p.id)),pool=ok.length?ok:S,nx=pool.filter(p=>p.id!==m.servant_id),c=sh(nx.length?nx:pool).sort((a,b)=>load[a.id]-load[b.id])[0];plan[m.id]=c.id;load[c.id]++}}
+  DP.plan=plan}
+function draw(){const{ps,ms,plan}=DP,ng=ms.filter(m=>!m.gender).length;
+  M(`<div class="c"><b>اقتراح توزيع الشباب</b><div class="m">اقتراح عشوائي لسه مش متطبق. عدّل وبعدين اعتمد. ولد مع خادم وبنت مع خادمة، ومحدش بيتحط مع خادمه الحالي لو في بديل. 🚫 = ممنوع يتقابلوا.</div>${ng?`<div class="w">${ng} شاب بدون جنس مش داخلين التوزيع</div>`:''}${ps.length?'':'<div class="w">أضف خدام الأول</div>'}<div class="a"><button class="b" onclick="genPlan();draw()">🔀 توزيع جديد</button><button class="b ok" onclick="applyPlan()">✓ اعتماد</button></div></div>
+  ${ps.map(p=>{const L=ms.filter(m=>plan[m.id]===p.id);return`<div class="c"><b>${esc(p.name)}</b> <span class="p" style="background:var(--pr)">${L.length}</span>${L.map(m=>`<div class="r"><span>${esc(m.name)}${m.servant_id===p.id?' <span class="m">(زي الحالي)</span>':''}</span><span><select onchange="DP.plan['${m.id}']=this.value;draw()">${ps.filter(x=>x.gender===m.gender).map(x=>`<option value="${x.id}" ${x.id===p.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select> <button class="b g" onclick="ban('${m.id}','${p.id}')">🚫</button></span></div>`).join('')}</div>`}).join('')}`)}
+async function ban(mid,sid){const{error}=await SB.from('banned_pairs').upsert({member_id:mid,servant_id:sid});if(error)return toast(error.message);DP.bp.push({member_id:mid,servant_id:sid});const m=DP.ms.find(x=>x.id===mid),c=DP.ps.filter(p=>p.gender===m.gender&&!DP.bp.some(b=>b.member_id===mid&&b.servant_id===p.id));if(c.length)DP.plan[mid]=sh(c)[0].id;toast('اتسجل كممنوع');draw()}
+async function applyPlan(){const by={};Object.entries(DP.plan).forEach(([m,s])=>(by[s]=by[s]||[]).push(m));
+  for(const[s,ids]of Object.entries(by)){const{error}=await SB.from('members').update({servant_id:s,cross_gender_ok:false}).in('id',ids);if(error)return toast(error.message)}
+  await SB.from('assignment_proposals').insert({plan:DP.plan,status:'approved',created_by:me.id,approved_at:new Date().toISOString()});DP=null;toast('تم اعتماد التوزيع');go('mem')}
+
+/* change requests */
+const fm=(p,m={})=>`<input id="${p}n" placeholder="الاسم" value="${esc(m.name||'')}"><input id="${p}p" type="tel" placeholder="التليفون" value="${esc(m.phone||'')}"><div class="r"><input id="${p}d" type="number" placeholder="يوم الميلاد" value="${m.birth_day||''}"><input id="${p}m" type="number" placeholder="شهر" value="${m.birth_month||''}"></div>`;
+const rd=p=>({name:$(p+'n').value.trim(),phone:$(p+'p').value.trim()||null,birth_day:+$(p+'d').value||null,birth_month:+$(p+'m').value||null});
+async function sendReq(kind,mid,payload){const{error}=await SB.from('change_requests').insert({kind,member_id:mid||null,payload,requested_by:me.id});error?toast(error.message):(openId=null,toast('اتبعت للأدمن'),tMine())}
+const reqAdd=()=>{const p=rd('a');if(!p.name)return toast('اكتب الاسم');sendReq('add',null,{...p,gender:me.gender})};
+const reqEdit=id=>{const p=rd('e');if(!p.name)return toast('اكتب الاسم');sendReq('edit',id,p)};
+const reqDel=id=>{if(window._d!==id){window._d=id;return toast('اضغط حذف تاني للتأكيد')}window._d=null;sendReq('delete',id,{name:(window._mn||{})[id]||''})};
+async function tMine(){
+  const[{data:ms},{data:rq}]=await Promise.all([SB.from('members').select('*').order('name'),SB.from('change_requests').select('*').eq('requested_by',me.id).order('created_at',{ascending:false}).limit(15)]);
+  window._mn={};(ms||[]).forEach(m=>_mn[m.id]=m.name);const st={pending:'⏳ منتظر',approved:'✅ اتوافق',rejected:'❌ اترفض'};
+  M(`${bdH(ms||[],14)}<div class="c"><b>طلب إضافة شاب</b>${fm('a')}<button class="b ok" onclick="reqAdd()">إرسال للأدمن</button></div>
+  ${(ms||[]).map(m=>`<div class="c"><div class="r"><b>${esc(m.name)}</b><span><button class="b g" onclick="openId=openId==='${m.id}'?null:'${m.id}';tMine()">تعديل</button> <button class="b bad" onclick="reqDel('${m.id}')">حذف</button></span></div>${openId===m.id?fm('e',m)+`<button class="b ok" onclick="reqEdit('${m.id}')">إرسال التعديل</button>`:''}</div>`).join('')}
+  <div class="m">طلباتك الأخيرة</div>${(rq||[]).map(r=>`<div class="c m">${{add:'إضافة',edit:'تعديل',delete:'حذف'}[r.kind]} — ${esc(r.payload.name||'')} ${st[r.status]}</div>`).join('')}`)
+}
+async function tReq(){
+  const{data:rq}=await SB.from('change_requests').select('*,rb:profiles!requested_by(name),mem:members!member_id(name,phone)').eq('status','pending').order('created_at');
+  const K={add:'➕ إضافة',edit:'✏️ تعديل',delete:'🗑️ حذف'};
+  M((rq||[]).map(r=>`<div class="c"><b>${K[r.kind]}</b> <span class="m">من ${esc(r.rb&&r.rb.name)}</span>${r.mem?`<div class="m">الحالي: ${esc(r.mem.name)} ${esc(r.mem.phone||'')}</div>`:''}${r.kind!=='delete'?`<div>الاسم: ${esc(r.payload.name)} • ${esc(r.payload.phone||'—')} • ميلاد ${r.payload.birth_day||'—'}/${r.payload.birth_month||'—'}</div>`:`<div>حذف: ${esc(r.payload.name)}</div>`}<div class="a"><button class="b ok" onclick="decide('${r.id}',true)">موافقة</button><button class="b bad" onclick="decide('${r.id}',false)">رفض</button></div></div>`).join('')||'<div class="c m">مفيش طلبات منتظرة.</div>')
+}
+async function decide(id,ok){const{data:r}=await SB.from('change_requests').select('*').eq('id',id).single();let e;
+  if(ok){if(r.kind==='add')e=(await SB.from('members').insert({...r.payload,servant_id:r.requested_by})).error;else if(r.kind==='edit')e=(await SB.from('members').update(r.payload).eq('id',r.member_id)).error;else e=(await SB.from('members').delete().eq('id',r.member_id)).error}
+  if(e)return toast(e.message);await SB.from('change_requests').update({status:ok?'approved':'rejected',decided_by:me.id,decided_at:new Date().toISOString()}).eq('id',id);tReq()}
+
+/* analytics + export */
+async function tStats(){
+  const[ms,at,fu,{data:ss},{data:ps},{count:pc}]=await Promise.all([allR('members','*'),allR('attendance','session_id,member_id'),allR('followups','member_id,followup_date'),SB.from('sessions').select('*').lte('session_date',today()).eq('is_open',false).order('session_date'),SB.from('profiles').select('id,name').eq('role','servant'),SB.from('change_requests').select('*',{count:'exact',head:true}).eq('status','pending')]);
+  const A=new Set(at.map(a=>a.session_id+a.member_id)),sv={};ps.forEach(p=>sv[p.id]=p.name);
+  const act=ms.filter(m=>m.status!=='paused'),mi=mk(ss,A),R=act.map(m=>({m,n:mi(m)})),last=ss[ss.length-1],cnt=s=>act.filter(m=>A.has(s.id+m.id)).length,l4=ss.slice(-4).map(cnt);
+  const risk=R.filter(x=>x.n>=3).sort((a,b)=>b.n-a.n),f=new Set(fu.filter(x=>x.followup_date>=(last?last.session_date:'')).map(x=>x.member_id));
+  const cov=ps.map(p=>{const L=R.filter(x=>x.n>0&&x.m.servant_id===p.id);return{p,a:L.length,d:L.filter(x=>f.has(x.m.id)).length}}),ng=ms.filter(m=>!m.gender).length,nu=ms.filter(m=>!m.servant_id).length;
+  M(`${pc?`<div class="w">📬 ${pc} طلب منتظر موافقتك (تبويب الطلبات)</div>`:''}${ng?`<div class="w">⚠️ ${ng} شاب بدون جنس محدد</div>`:''}${nu?`<div class="w">${nu} شاب بدون خادم</div>`:''}
+  <div class="c"><b>آخر اجتماع ${last?last.session_date:'—'}</b><div>حضر ${last?cnt(last):0} من ${act.length}</div><div class="m">متوسط آخر ${l4.length} اجتماعات: ${l4.length?Math.round(l4.reduce((a,b)=>a+b,0)/l4.length):0}</div></div>
+  <div class="c"><b>على وشك الانقطاع (٣ غيابات فأكتر): ${risk.length}</b>${risk.slice(0,15).map(x=>`<div class="r"><span>${esc(x.m.name)} <span class="m">${esc(sv[x.m.servant_id]||'بدون خادم')}</span></span><span class="p" style="background:var(--bad)">${x.n}</span></div>`).join('')}</div>
+  <div class="c"><b>متابعة الخدام بعد آخر اجتماع</b>${cov.map(c=>`<div class="r"><span>${esc(c.p.name)}</span><span class="m">اتفتقد ${c.d} من ${c.a}</span></div>`).join('')}</div>${bdH(ms,14)}
+  <button class="b" style="width:100%" onclick="expX()">⬇️ تصدير Excel كامل</button>`)
+}
+async function expX(){
+  const[ms,at,fu,{data:ss},{data:ps}]=await Promise.all([allR('members','*'),allR('attendance','session_id,member_id'),allR('followups','*'),SB.from('sessions').select('*').order('session_date'),SB.from('profiles').select('id,name')]);
+  const sv={},mn={};ps.forEach(p=>sv[p.id]=p.name);ms.forEach(m=>mn[m.id]=m.name);const A=new Set(at.map(a=>a.session_id+a.member_id)),wb=XLSX.utils.book_new(),ad=(n,r)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(r),n);
+  ad('الشباب',[['الاسم','التليفون','الجنس','الخادم','الميلاد','الحالة','ملاحظات'],...ms.map(m=>[m.name,m.phone,G(m.gender),sv[m.servant_id]||'',m.birth_day?m.birth_day+'/'+m.birth_month+(m.birth_year?'/'+m.birth_year:''):'',m.status,m.notes||''])]);
+  ad('الحضور',[['الاسم',...ss.map(s=>s.session_date)],...ms.map(m=>[m.name,...ss.map(s=>A.has(s.id+m.id)?'✅':'')])]);
+  ad('الافتقاد',[['التاريخ','الشاب','الخادم','النوع','رد؟','السبب','ملاحظة'],...fu.map(x=>[x.followup_date,mn[x.member_id]||'',sv[x.servant_id]||'',x.kind,x.reached?'نعم':'لا',x.reason||'',x.note||''])]);
+  XLSX.writeFile(wb,'efteqad-'+today()+'.xlsx')}
+
+/* ===== attendance: list / type / upload ===== */
+let AT=null;
+const nz=s=>String(s||'').replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim().toLowerCase();
+const fl=v=>{v=nz(v);document.querySelectorAll('.mrow').forEach(e=>e.style.display=e.dataset.n.includes(v)?'':'none')};
+async function tAtt(){
+  const adm=me.role==='admin',q=SB.from('sessions').select('id,session_date,is_open').order('session_date',{ascending:false});
+  const{data:ss}=adm?await q.limit(60):await q.eq('is_open',true).limit(1);
+  if(!adm&&!(ss&&ss.length))return M('<div class="c m">مفيش اجتماع مفتوح. الأدمن بيفتحه من تبويب «الاجتماع».</div>');
+  if(!ss.length)return M(`<div class="c"><input id="nd" type="date" value="${today()}"><button class="b ok" onclick="newSess()">إنشاء اجتماع</button></div>`);
+  const sid=AT&&AT.sid&&ss.find(s=>s.id===AT.sid)?AT.sid:(ss.find(s=>s.is_open)||ss[0]).id;
+  const[ms,{data:at}]=await Promise.all([allR('members','id,name,phone'),SB.from('attendance').select('member_id').eq('session_id',sid).limit(1000)]);
+  ms.sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+  AT={sid,ss,ms,P:new Set((at||[]).map(a=>a.member_id)),mode:(AT&&AT.mode)||'list',rc:[],up:null};drawAt()
+}
+async function newSess(){const{data,error}=await SB.from('sessions').upsert({session_date:$('nd').value},{onConflict:'session_date'}).select('id').single();if(error)return toast(error.message);AT=AT||{mode:'list'};AT.sid=data.id;tAtt()}
+async function mark(ids){const rows=ids.map(id=>({session_id:AT.sid,member_id:id,method:'manual',marked_by:me.id}));
+  for(let i=0;i<rows.length;i+=400){const{error}=await SB.from('attendance').upsert(rows.slice(i,i+400),{onConflict:'session_id,member_id',ignoreDuplicates:true});if(error)return toast(error.message)}ids.forEach(i=>AT.P.add(i))}
+async function tg(m){const p=AT.P.has(m),r=p?await SB.from('attendance').delete().eq('session_id',AT.sid).eq('member_id',m):await SB.from('attendance').insert({session_id:AT.sid,member_id:m,method:'manual',marked_by:me.id});if(r.error)return toast(r.error.message);p?AT.P.delete(m):AT.P.add(m);const b=event.target;b.className='b '+(p?'g':'ok');b.textContent=p?'غائب':'✓ حاضر';$('cn').textContent=AT.P.size}
+async function addN(){const v=nz($('tn').value),m=AT.ms.find(x=>nz(x.name)===v);if(!m)return toast('اختار الاسم من الاقتراحات');if(AT.P.has(m.id))return toast('متسجل قبل كده');await mark([m.id]);AT.rc=[m.name,...AT.rc].slice(0,6);drawAt()}
+function matchOne(vals){
+  for(const v of vals){const d=String(v).replace(/\D/g,'');if(d.length>=10){const m=AT.ms.find(x=>x.phone&&String(x.phone).replace(/\D/g,'').slice(-10)===d.slice(-10));if(m)return{m}}}
+  const t=vals.map(String).find(v=>/[\u0600-\u06FF]/.test(v));if(!t)return null;const n=nz(t),ex=AT.ms.filter(x=>nz(x.name)===n);if(ex.length===1)return{m:ex[0]};
+  const tk=n.split(' ').filter(Boolean),c=AT.ms.filter(x=>{const w=nz(x.name).split(' ');return tk.every(k=>w.some(y=>y.startsWith(k)))});
+  if(c.length===1&&tk.length>=2)return{m:c[0]};return{bad:t,c:c.slice(0,6)}}
+async function parseUp(){
+  let rows=[];const f=$('uf').files[0],tx=$('ut').value.trim();
+  if(f){if(/\.xlsx?$/i.test(f.name)){const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''})}else rows=(await f.text()).split(/\r?\n/).map(l=>l.split(/[,;\t]/))}
+  if(tx)rows=rows.concat(tx.split(/\r?\n/).map(l=>[l]));
+  if(!rows.length)return toast('ارفع ملف أو الصق أسماء');
+  const ok=new Set(),bad=[];rows.forEach(r=>{const vs=r.filter(c=>String(c).trim()!=='');if(!vs.length)return;const x=matchOne(vs);if(!x)return;if(x.m)ok.add(x.m.id);else if(!['الاسم','اسم'].includes(nz(x.bad)))bad.push(x)});
+  AT.up={ok:[...ok],bad};drawAt()}
+const upRev=()=>{const u=AT.up;return`<div class="c"><b>✓ ${u.ok.length} اتطابقوا</b><div class="m">${u.ok.map(i=>esc((AT.ms.find(m=>m.id===i)||{}).name)).join('، ')}</div></div>${u.bad.length?`<div class="w">${u.bad.length} اسم مش واضح — اختار الشاب الصح أو سيبه «تجاهل»</div>`:''}${u.bad.map((b,i)=>`<div class="c"><b>${esc(b.bad)}</b><select id="u${i}"><option value="">تجاهل</option>${[...b.c,...AT.ms.filter(m=>!b.c.includes(m))].map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></div>`).join('')}<div class="a"><button class="b ok" onclick="okUp()">تأكيد التسجيل</button><button class="b g" onclick="AT.up=null;drawAt()">إلغاء</button></div>`};
+async function okUp(){const u=AT.up,ids=new Set(u.ok);u.bad.forEach((b,i)=>{const v=$('u'+i).value;if(v)ids.add(v)});await mark([...ids]);AT.up=null;toast('اتسجل '+ids.size);drawAt()}
+function drawAt(){
+  const{ms,P,ss,mode:md}=AT,adm=me.role==='admin',cur=ss.find(s=>s.id===AT.sid),tb=(k,t)=>`<button class="b ${md===k?'':'g'}" onclick="AT.mode='${k}';AT.up=null;drawAt()">${t}</button>`;let body;
+  if(md==='list')body=`<input placeholder="🔍 بحث بالاسم" oninput="fl(this.value)">`+ms.map(m=>`<div class="c r mrow" data-n="${esc(nz(m.name))}"><b>${esc(m.name)}</b><button class="b ${P.has(m.id)?'ok':'g'}" onclick="tg('${m.id}')">${P.has(m.id)?'✓ حاضر':'غائب'}</button></div>`).join('');
+  else if(md==='type')body=`<div class="c"><input id="tn" list="dl" placeholder="اكتب الاسم واختار من الاقتراحات" onkeydown="if(event.key==='Enter')addN()"><datalist id="dl">${ms.map(m=>`<option value="${esc(m.name)}">`).join('')}</datalist><button class="b ok" onclick="addN()">تسجيل حضور</button></div>${AT.rc.map(n=>`<div class="m">✓ ${esc(n)}</div>`).join('')}`;
+  else body=AT.up?upRev():`<div class="c"><div class="m">ارفع Excel أو CSV فيه أسماء أو أرقام موبايل، أو الصق الأسماء (اسم في كل سطر). قبل التسجيل هتراجع الأسماء غير الواضحة.</div><input id="uf" type="file" accept=".xlsx,.xls,.csv,.txt"><textarea id="ut" rows="4" placeholder="اسم في كل سطر"></textarea><button class="b" onclick="parseUp()">مراجعة</button></div>`;
+  M(`${adm?`<div class="c"><select onchange="AT.sid=this.value;tAtt()">${ss.map(s=>`<option value="${s.id}" ${s.id===AT.sid?'selected':''}>${s.session_date}${s.is_open?' (مفتوح)':''}</option>`).join('')}</select><div class="r"><input id="nd" type="date" value="${today()}"><button class="b g" onclick="newSess()">+ اجتماع بتاريخ</button></div></div>`:`<div class="m">اجتماع ${cur.session_date}</div>`}<div style="margin-bottom:8px">حاضر <b id="cn">${P.size}</b> من ${ms.length}</div><div class="a" style="margin:0 0 8px">${tb('list','قائمة')}${tb('type','كتابة اسم')}${tb('up','رفع / لصق')}</div>${body}`)}
+
 init();
 </script>
 </body>
