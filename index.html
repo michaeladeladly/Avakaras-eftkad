@@ -15,6 +15,7 @@ main{padding:0 12px 40px;max-width:680px;margin:auto}
 .c{background:var(--cd);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px}.r{display:flex;align-items:center;gap:8px;justify-content:space-between}
 input,select,textarea{width:100%;padding:10px;margin:4px 0;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
 .r select{width:auto;max-width:150px}
+#gt{margin-bottom:12px}.gw{overflow:auto;max-height:72vh;border:1px solid var(--bd);border-radius:10px}.gt{border-collapse:separate;border-spacing:0;font-size:12px;width:max-content;min-width:100%}.gt th,.gt td{padding:5px 7px;border-bottom:1px solid var(--bd);text-align:center;white-space:nowrap;background:var(--cd)}.gt thead th{position:sticky;top:0;z-index:2}.gt .fc{position:sticky;right:0;z-index:1;text-align:right;border-left:1px solid var(--bd)}.gt thead .fc{z-index:3}.gt td.xp{background:rgba(46,125,79,.28)}.gt td.xf{background:rgba(214,137,16,.32)}.gt td.xa{background:rgba(192,57,43,.26)}
 #bd{background:var(--bad);color:#fff;border-radius:99px;padding:0 6px;margin-right:4px;font-size:12px}#bd:empty{display:none}
 .b{padding:8px 12px;border:0;border-radius:8px;background:var(--pr);color:#fff;font:inherit;font-size:14px;text-decoration:none;display:inline-block;cursor:pointer}.b.ok{background:var(--ok)}.b.bad{background:var(--bad)}.b.g{background:transparent;color:var(--mu);border:1px solid var(--bd)}
 .m{color:var(--mu);font-size:13px}.p{font-size:12px;padding:2px 8px;border-radius:99px;color:#fff;white-space:nowrap}.a{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
@@ -53,9 +54,9 @@ function vLogin(){$('app').innerHTML=`<div class="ctr">${logo}<h2>خدمة ال�
 async function login(){const{error}=await SB.auth.signInWithPassword({email:em($('u').value),password:$('pw').value});if(error)return toast('البيانات غير صحيحة');init()}
 async function logout(){await SB.auth.signOut();me=null;vLogin()}
 function shell(){
-  const tabs=me.role==='admin'?[['alerts','التنبيهات<b id="bd"></b>'],['sess','الاجتماع'],['att','الحضور'],['stats','تحليل'],['mem','الشباب'],['dist','التوزيع'],['req','الطلبات']].concat(me.can_manage_servants||me.can_manage_admins?[['srv','الفريق']]:[],[['ver','الآيات']]):[['today','النهارده'],['alerts','التنبيهات<b id="bd"></b>'],['att','الحضور'],['mine','شبابي']];
+  const tabs=me.role==='admin'?[['alerts','التنبيهات<b id="bd"></b>'],['sess','الاجتماع'],['att','الحضور'],['grid','الجدول'],['stats','تحليل'],['mem','الشباب'],['dist','التوزيع'],['req','الطلبات']].concat(me.can_manage_servants||me.can_manage_admins?[['srv','الفريق']]:[],[['ver','الآيات']]):[['today','النهارده'],['alerts','التنبيهات<b id="bd"></b>'],['att','الحضور'],['grid','الجدول'],['mine','شبابي']];
   $('app').innerHTML=`<header>${logo}<b>${esc(me.name)}</b><button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><nav>${tabs.map(t=>`<button class="${tab===t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</nav><main id="mn">…</main>`;
-  ({alerts:tAlerts,sess:tSess,stats:tStats,mem:tMem,dist:tDist,req:tReq,srv:tSrv,ver:tVer,today:tToday,att:tAtt,mine:tMine})[tab]();buildAlerts().then(D=>{const e=$('bd');if(e)e.textContent=D.length||''}).catch(()=>{})
+  ({alerts:tAlerts,sess:tSess,stats:tStats,mem:tMem,dist:tDist,req:tReq,srv:tSrv,ver:tVer,today:tToday,att:tAtt,grid:tGrid,mine:tMine})[tab]();buildAlerts().then(D=>{const e=$('bd');if(e)e.textContent=D.length||''}).catch(()=>{})
 }
 function go(t){tab=t;openId=null;shell()}
 const M=h=>$('mn').innerHTML=h;
@@ -306,6 +307,36 @@ const dueP=(fu,m)=>{if(m.status!=='periodic')return true;const l=fu.filter(f=>f.
 async function setPU(id,v){const{error}=await SB.from('members').update({paused_until:v||null}).eq('id',id);error?toast(error.message):(ALC=null,toast('تم'))}
 async function saveRd(){const v=+$('rd').value;if(!(v>0))return toast('اكتب رقم صحيح');const{error}=await SB.from('app_settings').upsert({key:'rotation_days',value:v});error?toast(error.message):(DP.rd=v,ALC=null,toast('تم حفظ مدة الدورة'))}
 (function(){try{const l=document.createElement('link');l.rel='apple-touch-icon';l.href=LOGO;document.head.appendChild(l)}catch(e){}})();
+
+/* ===== attendance grid (like the Excel sheet) ===== */
+let GR={n:10,sv:'',q:''};
+async function tGrid(){
+  const adm=me.role==='admin';M('<div class="m">…</div>');
+  const[ms,at,fu,{data:ss0},{data:ps}]=await Promise.all([allR('members','id,name,gender,servant_id,status'),allR('attendance','session_id,member_id'),allR('followups','member_id,followup_date'),SB.from('sessions').select('id,session_date,is_open').lte('session_date',today()).order('session_date'),adm?SB.from('profiles').select('id,name').eq('role','servant'):Promise.resolve({data:[]})]);
+  const has=new Set(at.map(a=>a.session_id)),ss=(ss0||[]).filter(s=>!adm||s.is_open||has.has(s.id));
+  GR.d={ms,A:new Set(at.map(a=>a.session_id+a.member_id)),fu,ss,sv:Object.fromEntries((ps||[]).map(p=>[p.id,p.name])),adm};
+  M(`<div class="c"><div class="r"><input placeholder="🔍 بحث بالاسم" value="${esc(GR.q)}" oninput="GR.q=this.value;drawGrid()"><select onchange="GR.n=+this.value;drawGrid()">${[[8,'آخر ٨'],[16,'آخر ١٦'],[0,'كل الاجتماعات']].map(o=>`<option value="${o[0]}" ${GR.n===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>${adm?`<select onchange="GR.sv=this.value;drawGrid()"><option value="">كل الخدام</option>${Object.entries(GR.d.sv).map(([k,v])=>`<option value="${k}" ${GR.sv===k?'selected':''}>${esc(v)}</option>`).join('')}</select>`:''}<div class="m">✅ حضر • 📞 اتفتقد بعد الغياب • ❌ محدش كلمه</div></div><div id="gt"></div>${adm?`<div class="c"><b>استيراد سجل الافتقاد القديم</b><div class="m">مرة واحدة: بيجيب علامات 📞 من شيت الإكسيل الأول عشان الجدول يبقى زي الإكسيل.</div><input id="ff" type="file" accept=".xlsx"><button class="b" onclick="impFu()">استيراد</button><div id="fp" class="m"></div></div>`:''}`);
+  drawGrid()}
+function drawGrid(){
+  const{ms,A,fu,ss,sv,adm}=GR.d,S=GR.n?ss.slice(-GR.n):ss,q=nz(GR.q),idx=Object.fromEntries(ss.map((s,i)=>[s.id,i])),cl=ss.filter(s=>!s.is_open);
+  const L=ms.filter(m=>(!GR.sv||m.servant_id===GR.sv)&&(!q||nz(m.name).includes(q))).sort((a,b)=>(sv[a.servant_id]||'~').localeCompare(sv[b.servant_id]||'~','ar')||a.name.localeCompare(b.name,'ar'));
+  const fm={};fu.forEach(f=>(fm[f.member_id]=fm[f.member_id]||[]).push(f.followup_date));
+  const cell=(m,s)=>{if(A.has(s.id+m.id))return'p';const nx=ss[idx[s.id]+1],lo=s.session_date,hi=nx?nx.session_date:'9999';return(fm[m.id]||[]).some(d=>d>=lo&&d<hi)?'f':s.is_open?'o':'a'};
+  const st=m=>{let p=0,ab=0,fo=0;cl.forEach(s=>{const c=cell(m,s);if(c==='p')p++;else{ab++;if(c==='f')fo++}});return[cl.length?Math.round(100*p/cl.length):0,ab?Math.round(100*fo/ab):'—']};
+  const dl=s=>{const d=new Date(s.session_date+'T00:00:00');return d.getDate()+'/'+(d.getMonth()+1)+'<br><span class="m">'+['أحد','اثنين','ثلاثاء','أربعاء','خميس','جمعة','سبت'][d.getDay()]+'</span>'},E={p:'✅',f:'📞',a:'❌',o:'·'};
+  $('gt').innerHTML=`<div class="m" style="margin-bottom:4px">${L.length} شاب • ${S.length} اجتماع</div><div class="gw"><table class="gt"><thead><tr><th class="fc">الاسم</th>${adm?'<th>الخادم</th>':''}<th>حضور٪</th><th>افتقاد٪</th>${S.map(s=>`<th>${dl(s)}${s.is_open?'<br>🟢':''}<br><b>${L.filter(m=>A.has(s.id+m.id)).length}</b></th>`).join('')}</tr></thead><tbody>${L.map(m=>{const[a,f]=st(m);return`<tr><td class="fc">${esc(m.name)}${m.status==='paused'?' <span class="m">⏸</span>':''}</td>${adm?`<td class="m">${esc(sv[m.servant_id]||'—')}</td>`:''}<td>${a}</td><td>${f}</td>${S.map(s=>{const c=cell(m,s);return`<td class="x${c}">${E[c]}</td>`}).join('')}</tr>`}).join('')}</tbody></table></div>`}
+async function impFu(){
+  const f=$('ff').files[0];if(!f)return toast('اختار الملف');const ip=$('fp');ip.textContent='جاري القراءة…';
+  try{
+    const{count}=await SB.from('followups').select('*',{count:'exact',head:true}).eq('note','مستورد');if(count)return ip.textContent='اتستورد قبل كده ('+count+' افتقاد)';
+    const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null}),h=rows[0],cols=[];let yr=2025,pm=0;
+    for(let j=8;j<h.length;j++){const x=/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(String(h[j]||''));if(!x)continue;const d=+x[1],mo=+x[2];if(x[3])yr=+x[3]<100?2000+ +x[3]:+x[3];else if(mo<pm)yr++;pm=mo;cols.push({j,date:`${yr}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`})}
+    const ms=await allR('members','id,name,phone_key'),bp={},bn={};ms.forEach(m=>{if(m.phone_key)bp[m.phone_key]=m.id;bn[nz(m.name)]=m.id});const out=[];let miss=0;
+    rows.slice(4).filter(r=>r[3]&&String(r[3]).trim()).forEach(r=>{const id=bp[String(r[5]||'').replace(/\D/g,'').slice(-10)]||bn[nz(r[3])];if(!id){miss++;return}cols.forEach(c=>{if(String(r[c.j]||'').includes('📞'))out.push({member_id:id,followup_date:c.date,kind:'call',reached:false,note:'مستورد'})})});
+    for(let i=0;i<out.length;i+=300){const{error}=await SB.from('followups').insert(out.slice(i,i+300));if(error)throw error}
+    ip.textContent=`تم: ${out.length} افتقاد${miss?' • '+miss+' اسم ما اتلاقاش':''}`;toast('تم الاستيراد');tGrid()
+  }catch(e){ip.textContent='خطأ: '+(e.message||e)}
+}
 
 init();
 </script>
