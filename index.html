@@ -14,6 +14,7 @@ main{padding:0 12px 40px;max-width:680px;margin:auto}
 .c{background:var(--cd);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px}.r{display:flex;align-items:center;gap:8px;justify-content:space-between}
 input,select,textarea{width:100%;padding:10px;margin:4px 0;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
 .r select{width:auto;max-width:150px}
+#bd{background:var(--bad);color:#fff;border-radius:99px;padding:0 6px;margin-right:4px;font-size:12px}#bd:empty{display:none}
 .b{padding:8px 12px;border:0;border-radius:8px;background:var(--pr);color:#fff;font:inherit;font-size:14px;text-decoration:none;display:inline-block;cursor:pointer}.b.ok{background:var(--ok)}.b.bad{background:var(--bad)}.b.g{background:transparent;color:var(--mu);border:1px solid var(--bd)}
 .m{color:var(--mu);font-size:13px}.p{font-size:12px;padding:2px 8px;border-radius:99px;color:#fff;white-space:nowrap}.a{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .w{background:#fff3cd;color:#664d03;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:14px}
@@ -45,15 +46,15 @@ async function init(){
   if(!session)return vLogin();
   const{data:p}=await SB.from('profiles').select('*').eq('id',session.user.id).single();
   if(!p||!p.active){await SB.auth.signOut();return vLogin()}
-  me=p;tab=p.role==='admin'?'sess':'today';shell();
+  me=p;tab=p.role==='admin'?'alerts':'today';shell();
 }
 function vLogin(){$('app').innerHTML=`<div class="ctr">${logo}<h2>خدمة الافتقاد</h2><div class="c"><input id="u" placeholder="رقم الموبايل أو اسم المستخدم" autocomplete="username"><input id="pw" type="password" placeholder="الرقم السري" autocomplete="current-password"><button class="b" style="width:100%;margin-top:8px" onclick="login()">دخول</button></div></div>`}
 async function login(){const{error}=await SB.auth.signInWithPassword({email:em($('u').value),password:$('pw').value});if(error)return toast('البيانات غير صحيحة');init()}
 async function logout(){await SB.auth.signOut();me=null;vLogin()}
 function shell(){
-  const tabs=me.role==='admin'?[['sess','الاجتماع'],['att','الحضور'],['stats','تحليل'],['mem','الشباب'],['dist','التوزيع'],['req','الطلبات'],['srv','الخدام'],['ver','الآيات']]:[['today','النهارده'],['att','الحضور'],['mine','شبابي']];
+  const tabs=me.role==='admin'?[['alerts','التنبيهات<b id="bd"></b>'],['sess','الاجتماع'],['att','الحضور'],['stats','تحليل'],['mem','الشباب'],['dist','التوزيع'],['req','الطلبات']].concat(me.can_manage_servants||me.can_manage_admins?[['srv','الفريق']]:[],[['ver','الآيات']]):[['today','النهارده'],['alerts','التنبيهات<b id="bd"></b>'],['att','الحضور'],['mine','شبابي']];
   $('app').innerHTML=`<header>${logo}<b>${esc(me.name)}</b><button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><nav>${tabs.map(t=>`<button class="${tab===t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</nav><main id="mn">…</main>`;
-  ({sess:tSess,stats:tStats,mem:tMem,dist:tDist,req:tReq,srv:tSrv,ver:tVer,today:tToday,att:tAtt,mine:tMine})[tab]()
+  ({alerts:tAlerts,sess:tSess,stats:tStats,mem:tMem,dist:tDist,req:tReq,srv:tSrv,ver:tVer,today:tToday,att:tAtt,mine:tMine})[tab]();buildAlerts().then(D=>{const e=$('bd');if(e)e.textContent=D.length||''}).catch(()=>{})
 }
 function go(t){tab=t;openId=null;shell()}
 const M=h=>$('mn').innerHTML=h;
@@ -117,16 +118,6 @@ async function impX(){
   }catch(e){ip.textContent='خطأ: '+(e.message||e)}
 }
 
-/* ---------- admin: servants ---------- */
-async function tSrv(){
-  const{data:ps}=await SB.from('profiles').select('*').eq('role','servant').order('name');
-  M(`<div class="c"><b>إضافة خادم</b><input id="sn" placeholder="الاسم"><input id="sp" type="tel" placeholder="رقم الموبايل"><select id="sgn"><option value="male">خادم (ولد)</option><option value="female">خادمة (بنت)</option></select><input id="spin" placeholder="الرقم السري (٤ أرقام أو أكتر)"><button class="b ok" onclick="addSrv()">إضافة</button></div>
-  ${(ps||[]).map(p=>`<div class="c"><div class="r"><div><b>${esc(p.name)}</b> <span class="m">${G(p.gender)} • ${esc(p.phone||'')}</span></div><button class="b ${p.active?'g':'ok'}" onclick="actSrv('${p.id}',${!p.active})">${p.active?'إيقاف':'تفعيل'}</button></div>
-  <div class="r"><input id="rp${p.id}" placeholder="رقم سري جديد"><button class="b" onclick="rstPin('${p.id}')">تغيير</button></div></div>`).join('')}`)
-}
-async function addSrv(){const{error}=await SB.rpc('admin_create_servant',{p_phone:$('sp').value,p_name:$('sn').value.trim(),p_gender:$('sgn').value,p_pin:$('spin').value});error?toast(error.message):(toast('تمت الإضافة'),tSrv())}
-async function rstPin(id){const{error}=await SB.rpc('admin_reset_pin',{p_user:id,p_pin:$('rp'+id).value});error?toast(error.message):toast('تم تغيير الرقم السري')}
-async function actSrv(id,v){await SB.from('profiles').update({active:v}).eq('id',id);tSrv()}
 
 /* ---------- admin: verses ---------- */
 async function tVer(){
@@ -213,7 +204,7 @@ async function tStats(){
   const act=ms.filter(m=>m.status!=='paused'),mi=mk(ss,A),R=act.map(m=>({m,n:mi(m)})),last=ss[ss.length-1],cnt=s=>act.filter(m=>A.has(s.id+m.id)).length,l4=ss.slice(-4).map(cnt);
   const risk=R.filter(x=>x.n>=3).sort((a,b)=>b.n-a.n),f=new Set(fu.filter(x=>x.followup_date>=(last?last.session_date:'')).map(x=>x.member_id));
   const cov=ps.map(p=>{const L=R.filter(x=>x.n>0&&x.m.servant_id===p.id);return{p,a:L.length,d:L.filter(x=>f.has(x.m.id)).length}}),ng=ms.filter(m=>!m.gender).length,nu=ms.filter(m=>!m.servant_id).length;
-  M(`${pc?`<div class="w">📬 ${pc} طلب منتظر موافقتك (تبويب الطلبات)</div>`:''}${ng?`<div class="w">⚠️ ${ng} شاب بدون جنس محدد</div>`:''}${nu?`<div class="w">${nu} شاب بدون خادم</div>`:''}
+  M(`
   <div class="c"><b>آخر اجتماع ${last?last.session_date:'—'}</b><div>حضر ${last?cnt(last):0} من ${act.length}</div><div class="m">متوسط آخر ${l4.length} اجتماعات: ${l4.length?Math.round(l4.reduce((a,b)=>a+b,0)/l4.length):0}</div></div>
   <div class="c"><b>على وشك الانقطاع (٣ غيابات فأكتر): ${risk.length}</b>${risk.slice(0,15).map(x=>`<div class="r"><span>${esc(x.m.name)} <span class="m">${esc(sv[x.m.servant_id]||'بدون خادم')}</span></span><span class="p" style="background:var(--bad)">${x.n}</span></div>`).join('')}</div>
   <div class="c"><b>متابعة الخدام بعد آخر اجتماع</b>${cov.map(c=>`<div class="r"><span>${esc(c.p.name)}</span><span class="m">اتفتقد ${c.d} من ${c.a}</span></div>`).join('')}</div>${bdH(ms,14)}
@@ -263,9 +254,49 @@ async function okUp(){const u=AT.up,ids=new Set(u.ok);u.bad.forEach((b,i)=>{cons
 function drawAt(){
   const{ms,P,ss,mode:md}=AT,adm=me.role==='admin',cur=ss.find(s=>s.id===AT.sid),tb=(k,t)=>`<button class="b ${md===k?'':'g'}" onclick="AT.mode='${k}';AT.up=null;drawAt()">${t}</button>`;let body;
   if(md==='list')body=`<input placeholder="🔍 بحث بالاسم" oninput="fl(this.value)">`+ms.map(m=>`<div class="c r mrow" data-n="${esc(nz(m.name))}"><b>${esc(m.name)}</b><button class="b ${P.has(m.id)?'ok':'g'}" onclick="tg('${m.id}')">${P.has(m.id)?'✓ حاضر':'غائب'}</button></div>`).join('');
-  else if(md==='type')body=`<div class="c"><input id="tn" list="dl" placeholder="اكتب الاسم واختار من الاقتراحات" onkeydown="if(event.key==='Enter')addN()"><datalist id="dl">${ms.map(m=>`<option value="${esc(m.name)}">`).join('')}</datalist><button class="b ok" onclick="addN()">تسجيل حضور</button></div>${AT.rc.map(n=>`<div class="m">✓ ${esc(n)}</div>`).join('')}`;
+  else if(md==='type')body=`<div class="c"><input id="tn" placeholder="اكتب أول حروف الاسم…" oninput="sgs(this.value)" autocomplete="off"><div id="sgl"></div></div><div id="rcl">${AT.rc.map(n=>`<div class="m">✓ ${esc(n)}</div>`).join('')}</div>`;
   else body=AT.up?upRev():`<div class="c"><div class="m">ارفع Excel أو CSV فيه أسماء أو أرقام موبايل، أو الصق الأسماء (اسم في كل سطر). قبل التسجيل هتراجع الأسماء غير الواضحة.</div><input id="uf" type="file" accept=".xlsx,.xls,.csv,.txt"><textarea id="ut" rows="4" placeholder="اسم في كل سطر"></textarea><button class="b" onclick="parseUp()">مراجعة</button></div>`;
   M(`${adm?`<div class="c"><select onchange="AT.sid=this.value;tAtt()">${ss.map(s=>`<option value="${s.id}" ${s.id===AT.sid?'selected':''}>${s.session_date}${s.is_open?' (مفتوح)':''}</option>`).join('')}</select><div class="r"><input id="nd" type="date" value="${today()}"><button class="b g" onclick="newSess()">+ اجتماع بتاريخ</button></div></div>`:`<div class="m">اجتماع ${cur.session_date}</div>`}<div style="margin-bottom:8px">حاضر <b id="cn">${P.size}</b> من ${ms.length}</div><div class="a" style="margin:0 0 8px">${tb('list','قائمة')}${tb('type','كتابة اسم')}${tb('up','رفع / لصق')}</div>${body}`)}
+
+/* ===== team: servants + admins ===== */
+async function tSrv(){
+  const{data:ps}=await SB.from('profiles').select('*').order('name'),A=(ps||[]).filter(p=>p.role==='admin'),S=(ps||[]).filter(p=>p.role==='servant');
+  const card=p=>{const ad=p.role==='admin',can=!p.is_owner&&p.id!==me.id&&(ad?me.can_manage_admins:me.can_manage_servants),pm=[p.can_manage_servants?'يضيف خدام':'',p.can_manage_admins?'يضيف أدمن':''].filter(Boolean).join(' • ');
+    return`<div class="c"><div class="r"><div><b>${esc(p.name)}</b> <span class="m">${ad?(p.is_owner?'المسؤول الأول':'أدمن'):G(p.gender)}${p.phone?' • '+esc(p.phone):''}${p.active?'':' • موقوف'}</span>${ad?`<div class="m">${pm||'بدون صلاحيات إضافة'}</div>`:''}</div>${can?`<button class="b ${p.active?'g':'ok'}" onclick="actSrv('${p.id}',${!p.active})">${p.active?'إيقاف':'تفعيل'}</button>`:''}</div>
+    ${can?`<div class="r"><input id="rp${p.id}" placeholder="رقم سري جديد"><button class="b" onclick="rstPin('${p.id}')">تغيير</button></div>`:''}
+    ${can&&ad?`<div class="a"><label class="m"><input type="checkbox" style="width:auto" id="ps${p.id}" ${p.can_manage_servants?'checked':''} onchange="setPerm('${p.id}')"> يضيف خدام</label> <label class="m"><input type="checkbox" style="width:auto" id="pa${p.id}" ${p.can_manage_admins?'checked':''} onchange="setPerm('${p.id}')"> يضيف أدمن</label></div>`:''}</div>`};
+  M(`${me.can_manage_servants?`<div class="c"><b>إضافة خادم</b><input id="sn" placeholder="الاسم"><input id="sp" type="tel" placeholder="رقم الموبايل"><select id="sgn"><option value="male">خادم (ولد)</option><option value="female">خادمة (بنت)</option></select><input id="spin" placeholder="الرقم السري (٤ أرقام أو أكتر)"><button class="b ok" onclick="addSrv()">إضافة خادم</button></div>`:''}${me.can_manage_admins?`<div class="c"><b>إضافة أدمن</b><input id="an" placeholder="الاسم"><input id="ap" type="tel" placeholder="رقم الموبايل (بيدخل بيه)"><input id="apw" type="password" placeholder="الباسورد (٦ على الأقل)"><label class="m"><input type="checkbox" id="acs" style="width:auto"> يقدر يضيف خدام</label><br><label class="m"><input type="checkbox" id="aca" style="width:auto"> يقدر يضيف أدمن</label><br><button class="b ok" onclick="addAdm()">إضافة أدمن</button></div>`:''}<div class="m">الأدمن</div>${A.map(card).join('')}<div class="m" style="margin-top:8px">الخدام</div>${S.map(card).join('')}`)}
+async function addSrv(){const{error}=await SB.rpc('admin_create_servant',{p_phone:$('sp').value,p_name:$('sn').value.trim(),p_gender:$('sgn').value,p_pin:$('spin').value});error?toast(error.message):(toast('تمت الإضافة'),tSrv())}
+async function addAdm(){const{error}=await SB.rpc('admin_create_admin',{p_phone:$('ap').value,p_name:$('an').value.trim(),p_pin:$('apw').value,p_servants:$('acs').checked,p_admins:$('aca').checked});error?toast(error.message):(toast('تمت إضافة الأدمن'),tSrv())}
+async function setPerm(id){const{error}=await SB.rpc('admin_set_perms',{p_user:id,p_servants:$('ps'+id).checked,p_admins:$('pa'+id).checked});error?toast(error.message):toast('تم تحديث الصلاحيات')}
+async function rstPin(id){const{error}=await SB.rpc('admin_reset_pin',{p_user:id,p_pin:$('rp'+id).value});error?toast(error.message):toast('تم تغيير الرقم السري')}
+async function actSrv(id,v){const{error}=await SB.from('profiles').update({active:v}).eq('id',id);error?toast(error.message):tSrv()}
+
+/* ===== suggestions (custom, works on every phone) ===== */
+function sgs(q){q=nz(q);$('sgl').innerHTML=q?(AT.ms.filter(m=>nz(m.name).includes(q)).slice(0,6).map(m=>`<div class="r" style="padding:6px 0;border-top:1px solid var(--bd)"><b>${esc(m.name)}</b>${AT.P.has(m.id)?'<span class="m">✓ متسجل</span>':`<button class="b ok" onclick="pickN('${m.id}')">تسجيل</button>`}</div>`).join('')||'<div class="m">مفيش اسم بالشكل ده</div>'):''}
+async function pickN(id){await mark([id]);const m=AT.ms.find(x=>x.id===id);if(!AT.P.has(id))return;AT.rc=[m.name,...AT.rc].slice(0,6);$('cn').textContent=AT.P.size;$('tn').value='';sgs('');$('rcl').innerHTML=AT.rc.map(n=>`<div class="m">✓ ${esc(n)}</div>`).join('');$('tn').focus()}
+
+/* ===== alerts page ===== */
+let ALC=null;
+async function buildAlerts(force){
+  if(!force&&ALC&&Date.now()-ALC.t<60000)return ALC.d;
+  const adm=me.role==='admin';
+  const[ms,at,fu,{data:ss},{data:ps},rq]=await Promise.all([allR('members','*'),allR('attendance','session_id,member_id'),allR('followups','member_id,servant_id,followup_date,reason,note,created_at'),SB.from('sessions').select('*').lte('session_date',today()).eq('is_open',false).order('session_date'),adm?SB.from('profiles').select('id,name').eq('role','servant'):Promise.resolve({data:[]}),adm?SB.from('change_requests').select('*',{count:'exact',head:true}).eq('status','pending'):SB.from('change_requests').select('kind,status,payload').eq('requested_by',me.id).neq('status','pending').gte('decided_at',new Date(Date.now()-7*864e5).toISOString())]);
+  const A=new Set(at.map(a=>a.session_id+a.member_id)),sv={},mn={};(ps||[]).forEach(p=>sv[p.id]=p.name);ms.forEach(m=>mn[m.id]=m);
+  const act=ms.filter(m=>m.status!=='paused'&&(!m.paused_until||m.paused_until<=today())),mi=mk(ss,A),R=act.map(m=>({m,n:mi(m)})),last=ss[ss.length-1],since=last?last.session_date:'',D=[],add=(i,t,b,g)=>D.push({i,t,b,g}),ln=x=>`<div class="m">${x}</div>`,nm=m=>esc(m.name)+(adm&&m.servant_id?` <span class="m">(${esc(sv[m.servant_id]||'')})</span>`:'');
+  if(adm){const pc=rq.count||0;if(pc)add('📬',`${pc} طلب تعديل منتظر موافقتك`,'','req');
+    const ng=ms.filter(m=>!m.gender);if(ng.length)add('⚠️',`${ng.length} شاب بدون جنس محدد`,ng.slice(0,8).map(m=>ln(esc(m.name))).join(''),'mem');
+    const nu=ms.filter(m=>!m.servant_id&&m.status!=='paused');if(nu.length)add('👤',`${nu.length} شاب بدون خادم`,nu.slice(0,8).map(m=>ln(esc(m.name))).join(''),'dist')}
+  else{const r=rq.data||[];if(r.length)add('📋','ردود على طلباتك',r.map(x=>ln(({add:'إضافة',edit:'تعديل',delete:'حذف'})[x.kind]+' '+esc(x.payload.name||'')+' — '+(x.status==='approved'?'✅ اتوافق':'❌ اترفض'))).join(''),'mine')}
+  const risk=R.filter(x=>x.n>=3).sort((a,b)=>b.n-a.n);if(risk.length)add('🔴',`${risk.length} شاب غايبين ٣ مرات أو أكتر`,risk.slice(0,10).map(x=>`<div class="r"><span>${nm(x.m)}</span><span class="p" style="background:var(--bad)">${x.n}</span></div>`).join(''),adm?'stats':'today');
+  const lim=new Date(Date.now()-14*864e5).toISOString().slice(0,10),rs=fu.filter(x=>(x.reason||x.note)&&x.followup_date>=lim).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,12);
+  if(rs.length)add('💬','أسباب الغياب المسجلة (آخر ١٤ يوم)',rs.map(x=>{const m=mn[x.member_id]||{name:'—'};return`<div style="border-top:1px dashed var(--bd);padding:6px 0"><b>${esc(m.name)}</b>${x.reason?' — '+esc(x.reason):''}${x.note?'<div class="m">'+esc(x.note)+'</div>':''}<div class="m">${adm?esc(sv[x.servant_id]||'')+' • ':''}${x.followup_date}</div></div>`}).join(''),'');
+  const fs=new Set(fu.filter(x=>x.followup_date>=since).map(x=>x.member_id)),un=R.filter(x=>x.n>0&&!fs.has(x.m.id));
+  if(un.length){if(adm){const by={};un.forEach(x=>{const k=x.m.servant_id||'-';by[k]=(by[k]||0)+1});add('🕐',`${un.length} غايب محدش افتقدهم بعد آخر اجتماع`,Object.entries(by).map(([k,n])=>`<div class="r"><span>${esc(sv[k]||'بدون خادم')}</span><span class="m">${n}</span></div>`).join(''),'stats')}
+    else add('🕐',`${un.length} غايب لسه ما افتقدتهمش`,un.slice(0,10).map(x=>ln(esc(x.m.name))).join(''),'today')}
+  const b=bds(ms,7);if(b.length)add('🎂',`${b.length} عيد ميلاد خلال أسبوع`,b.map(x=>ln(nm(x.m)+' — '+(x.n?'بعد '+x.n+' يوم':'النهارده'))).join(''),'');
+  ALC={t:Date.now(),d:D};return D}
+async function tAlerts(){M('<div class="m">…</div>');const D=await buildAlerts(true);const e=$('bd');if(e)e.textContent=D.length?D.length:'';M(D.length?D.map(a=>`<div class="c"><div class="r"><b>${a.i} ${a.t}</b>${a.g?`<button class="b g" onclick="go('${a.g}')">فتح</button>`:''}</div>${a.b}</div>`).join(''):'<div class="c m">مفيش تنبيهات دلوقتي 🎉</div>')}
 
 init();
 </script>
