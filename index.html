@@ -42,10 +42,58 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 const G=g=>g==='male'?'ولد':g==='female'?'بنت':'غير محدد';
 const logo=`<img src="${LOGO}" alt="">`;
 
+/* ===== اقتراحات ===== */
+const SQ={"mon":["عندي خدمة في نفس اليمعاد؟","مش بقدر أجي في نص الاسبوع عشان تاني يوم شغل","ساكن بعيد","محدش بيسأل عليا","محتوى الإجتماع مش ممتع","معنديش أصحاب في أفا كاراس يشجعوني أجي","ظروف و مواعيد شغلي مش بتسمحلي","الإجتماع بالنسبالي مش أهم حاجة","عندي ظروف عائلية بتحتاج أني أكون في البيت أكتر","عندي كورس في نفس المعاد","الميعاد 7:30 مش مناسب أو بدري","أنا باجي عادي"],"thu":["عندي خدمة في نفس الميعاد","ساكن بعيد","محدش بيسأل عليا","محتوى الإجتماع مش ممتع","معنديش أصحاب في أفا كاراس يشجعوني أجي","ظروف و مواعيد شغلي مش بتسمحلي","الإجتماع بالنسبالي مش أهم حاجة","عندي ظروف عائلية بتحتاج أني أكون في البيت أكتر","عندي كورس في نفس المعاد","بكون مسافر","الميعاد 7:30 مش مناسب أو بدري","أنا باجي عادي"],"fri":["عندي خدمة في نفس الميعاد","ساكن بعيد","محدش بيسأل عليا","محتوى الإجتماع مش ممتع","معنديش أصحاب في أفا كاراس يشجعوني أجي","ظروف و مواعيد شغلي مش بتسمحلي","الإجتماع بالنسبالي مش أهم حاجة","عندي ظروف عائلية بتحتاج أني أكون في البيت أكتر","عندي كورس في نفس المعاد","بكون مسافر","أنا باجي عادي"]};
+const ST={mon:'عندنا درس كتاب يوم الإثنين مش بتعرف تيجي ليه',thu:'عندنا إجتماع صلاة يوم الخميس مش بتعرف تيجي ليه',fri:'عندنا خدمة يوم الجمعة مش بتعرف تيجي ليه',pref:'تحب الخدمة اللي ننزلها الأفضل خميس ولا جمعة',wish:'إيه الحاجة اللي نفسك تكون موجودة فالإجتماع مش موجودة عندنا'};
+const SP2=['خميس','جمعة','اليومين تمام','ولا يوم مناسب ليا - اكتب لنا إيه اليوم المناسب'];
+const sOpt=(n,t,v)=>`<label style="display:flex;gap:8px;text-align:right;margin:6px 0"><input type="${t}" name="${n}" value="${esc(v)}" style="width:auto;margin:6px 0 0"> <span>${esc(v)}</span></label>`;
+async function vSug(k){
+  $('app').innerHTML=`<div class="ctr">${logo}<h2>أحنا بنحب نشوفك 🤍</h2><div id="sf" class="m">…</div></div>`;
+  const{data,error}=await SB.rpc('sug_open',{p_token:k});
+  if(error)return $('sf').innerHTML='<div class="w">حصل خطأ، اعمل refresh</div>';
+  if(!data)return $('sf').innerHTML='<div class="w">الفورم مقفول دلوقتي</div>';
+  $('sf').className='';
+  $('sf').innerHTML=`<p>أحنا بنحب نشوفك بس عايزين نعرف انت مش بتيجي ليه و نطور من اجتماعنا عشان كلنا نتبسط و نستفيد</p>${['mon','thu','fri'].map(q=>`<div class="c" style="text-align:right"><b>${ST[q]} *</b><div class="m">ممكن تختار أكتر من حاجة</div>${SQ[q].map(o=>sOpt(q,'checkbox',o)).join('')}<input id="o_${q}" maxlength="500" placeholder="حاجة تانية (اكتبها)"></div>`).join('')}
+  <div class="c" style="text-align:right"><b>${ST.pref} *</b>${SP2.map(o=>sOpt('pref','radio',o)).join('')}<input id="o_pref" maxlength="500" placeholder="اليوم المناسب أو أي تعليق"></div>
+  <div class="c" style="text-align:right"><b>${ST.wish} *</b><textarea id="o_wish" rows="4" maxlength="2000"></textarea></div>
+  <button class="b ok" id="sb" style="width:100%" onclick="sugSend('${esc(k)}')">إرسال</button>`;
+}
+async function sugSend(k){
+  const d={};
+  for(const q of ['mon','thu','fri']){d[q]=[...document.querySelectorAll(`input[name=${q}]:checked`)].map(e=>e.value);d[q+'_other']=$('o_'+q).value.trim();if(!d[q].length&&!d[q+'_other'])return toast('جاوب على: '+ST[q])}
+  d.pref=(document.querySelector('input[name=pref]:checked')||{}).value||'';d.pref_other=$('o_pref').value.trim();d.wish=$('o_wish').value.trim();
+  if(!d.pref&&!d.pref_other)return toast('اختار خميس ولا جمعة');
+  if(!d.wish)return toast('اكتب إيه اللي نفسك يكون موجود');
+  $('sb').disabled=true;
+  const{data,error}=await SB.rpc('sug_submit',{p_token:k,p_data:d});
+  if(error||!data||!data.ok){$('sb').disabled=false;const E={closed:'الفورم اتقفل',too_many:'فيه ضغط دلوقتي، جرّب كمان كام دقيقة'};return toast(data&&E[data.error]||'حصل خطأ، جرّب تاني')}
+  $('sf').innerHTML='<div class="c"><h3>وصلنا رأيك، شكرًا 🌿</h3><div class="m">مستنيينك في الاجتماع.</div></div>';scrollTo(0,0);
+}
+const sugLink=t=>location.origin+location.pathname+'?s='+t;
+const sAns=(r,q)=>[...(r[q]||[]),r[q+'_other']].filter(Boolean).join('، ');
+const sPref=r=>[r.pref,r.pref_other].filter(Boolean).join(' — ');
+async function tSug(){
+  const[{data:tk},L]=await Promise.all([SB.rpc('sug_status'),allR('suggestions','*')]);
+  if(tab!=='sug')return;
+  L.sort((a,b)=>b.created_at.localeCompare(a.created_at));window._sg=L;
+  const link=tk?`<div class="m">الفورم مفتوح. كل مرة تفتحه بيتعمل لينك جديد، ولما تقفله اللينك بيبطل.</div><input readonly dir="ltr" value="${esc(sugLink(tk))}" onclick="this.select()"><div class="a"><button class="b ok" onclick="sugCopy('${tk}')">نسخ اللينك</button><a class="b g" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('أحنا بنحب نشوفك 🤍 قولنا رأيك: '+sugLink(tk))}">مشاركة</a><button class="b bad" onclick="sugTog(false)">قفل الفورم</button></div>`:`<div class="m">الفورم مقفول.</div><button class="b ok" onclick="sugTog(true)">فتح الفورم وعمل لينك</button>`;
+  const sum=(q,opts)=>{const C=opts.map(o=>[o,L.filter(r=>q==='pref'?r.pref===o:(r[q]||[]).includes(o)).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]),n=L.filter(r=>r[q+'_other']).length;
+    return`<div class="c"><b>${ST[q]}</b>${C.map(([o,c])=>`<div class="r m"><span>${esc(o)}</span><b>${c}</b></div><div style="height:6px;background:var(--pr);border-radius:9px;width:${Math.round(c*100/L.length)}%"></div>`).join('')}${n?`<div class="m">+ ${n} كتبوا حاجة تانية (تحت في الردود)</div>`:''}</div>`};
+  M(`<div class="c"><b>🔗 لينك الاقتراحات</b>${link}</div><div class="r"><b>الردود: ${L.length}</b>${L.length?'<button class="b g" onclick="sugX()">تصدير Excel</button>':''}</div>
+  ${L.length?sum('mon',SQ.mon)+sum('thu',SQ.thu)+sum('fri',SQ.fri)+sum('pref',SP2):''}
+  ${L.map(r=>`<div class="c"><div class="m">${new Date(r.created_at).toLocaleDateString('ar-EG')}</div><div><b>💡 ${esc(r.wish||'')}</b></div><div class="m">الإثنين: ${esc(sAns(r,'mon'))}</div><div class="m">الخميس: ${esc(sAns(r,'thu'))}</div><div class="m">الجمعة: ${esc(sAns(r,'fri'))}</div><div class="m">الأفضل: ${esc(sPref(r))}</div>${me.role==='admin'?`<button class="b g" onclick="sugDel(${r.id})">حذف</button>`:''}</div>`).join('')}`);
+}
+async function sugTog(on){if(!on&&!confirm('تقفل الفورم؟ اللينك الحالي هيبطل.'))return;const{error}=await SB.rpc('sug_toggle',{p_on:on});if(error)return toast(error.message);toast(on?'الفورم اتفتح بلينك جديد':'الفورم اتقفل');tSug()}
+function sugCopy(t){const u=sugLink(t);navigator.clipboard?navigator.clipboard.writeText(u).then(()=>toast('اللينك اتنسخ'),()=>prompt('انسخ اللينك',u)):prompt('انسخ اللينك',u)}
+async function sugDel(id){if(!confirm('تحذف الرد ده؟'))return;const{error}=await SB.from('suggestions').delete().eq('id',id);if(error)return toast(error.message);tSug()}
+function sugX(){const R=(window._sg||[]).map(r=>({'التاريخ':new Date(r.created_at).toLocaleString('ar-EG'),[ST.mon]:sAns(r,'mon'),[ST.thu]:sAns(r,'thu'),[ST.fri]:sAns(r,'fri'),[ST.pref]:sPref(r),[ST.wish]:r.wish||''}));const b=XLSX.utils.book_new();XLSX.utils.book_append_sheet(b,XLSX.utils.json_to_sheet(R),'اقتراحات');XLSX.writeFile(b,'suggestions.xlsx')}
+async function setSug(id){const{error}=await SB.from('profiles').update({can_suggestions:$('pg'+id).checked}).eq('id',id);error?toast(error.message):toast('تم تحديث الصلاحية (تظهر للخادم لما يعمل refresh)')}
+
 async function init(){
   const c=new URLSearchParams(location.search).get('c');
   if(c)return vCheck(c);
   const j=new URLSearchParams(location.search).get('j');if(j)return vJoin(j);
+  const sk=new URLSearchParams(location.search).get('s');if(sk)return vSug(sk);
   const{data:{session}}=await SB.auth.getSession();
   if(!session)return vLogin();
   const{data:p}=await SB.from('profiles').select('*').eq('id',session.user.id).single();
@@ -57,9 +105,10 @@ async function login(){const{error}=await SB.auth.signInWithPassword({email:em($
 async function logout(){await SB.auth.signOut();me=null;vLogin()}
 function shell(){
   const tabs=me.role==='admin'?[['alerts','التنبيهات<b id="bd"></b>'],['sess','الاجتماع'],['att','الحضور'],['grid','الجدول'],['stats','تحليل'],['mem','الشباب'],['dist','التوزيع'],['off','مش هنفتقدهم']].concat(canRev()?[['req','الطلبات']]:[],me.can_manage_servants||me.can_manage_admins?[['srv','الفريق']]:[],[['log','النشاط'],['ver','الآيات']]):[['today','النهارده'],['alerts','التنبيهات<b id="bd"></b>'],['att','الحضور'],['grid','الجدول'],['mine','شبابي']];
+  if(me.role==='admin'||me.can_suggestions)tabs.push(['sug','اقتراحات']);
   if(me.role==='admin'&&me.serves)tabs.unshift(['today','النهارده']);
   $('app').innerHTML=`<header>${logo}<b>${esc(me.name)}</b><button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><nav>${tabs.map(t=>`<button class="${tab===t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</nav><main id="mn">…</main>`;
-  ({alerts:tAlerts,sess:tSess,stats:tStats,mem:tMem,dist:tDist,off:tOff,req:tReq,srv:tSrv,ver:tVer,log:tLog,today:tToday,att:tAtt,grid:tGrid,mine:tMine})[tab]();buildAlerts().then(D=>{const e=$('bd');if(e)e.textContent=D.length||''}).catch(()=>{})
+  ({alerts:tAlerts,sess:tSess,stats:tStats,mem:tMem,dist:tDist,off:tOff,req:tReq,srv:tSrv,ver:tVer,log:tLog,today:tToday,att:tAtt,grid:tGrid,mine:tMine,sug:tSug})[tab]();buildAlerts().then(D=>{const e=$('bd');if(e)e.textContent=D.length||''}).catch(()=>{})
 }
 function go(t){tab=t;openId=null;shell()}
 const M=h=>$('mn').innerHTML=h;
@@ -345,6 +394,7 @@ async function tSrv(){
   const card=p=>{const ad=p.role==='admin',can=!p.is_owner&&p.id!==me.id&&(ad?me.can_manage_admins:me.can_manage_servants),pm=[p.can_manage_servants?'يضيف خدام':'',p.can_manage_admins?'يضيف أدمن':'',(p.can_review_requests||p.is_owner)?'يراجع الطلبات':'',(p.can_delete_servants||p.is_owner)?'يحذف خدام':''].filter(Boolean).join(' • ');
     return`<div class="c"><div class="r"><div><b>${esc(p.name)}</b> <span class="m">${ad?(p.is_owner?'المسؤول الأول':'أدمن'):G(p.gender)}${p.phone?' • '+esc(p.phone):''}${p.active?'':' • موقوف'}</span>${ad?`<div class="m">${pm||'بدون صلاحيات إضافة'}</div>`:''}</div>${can?`<button class="b ${p.active?'g':'ok'}" onclick="actSrv('${p.id}',${!p.active})">${p.active?'إيقاف':'تفعيل'}</button>`:''}</div>
     ${svLine(p)}${can?`<div class="r"><input id="rp${p.id}" placeholder="رقم سري جديد"><button class="b" onclick="rstPin('${p.id}')">تغيير</button></div>`:''}
+    ${can&&!ad?`<div><label class="m"><input type="checkbox" style="width:auto" id="pg${p.id}" ${p.can_suggestions?'checked':''} onchange="setSug('${p.id}')"> يشوف الاقتراحات ويفتح اللينك</label></div>`:''}
     ${can&&!ad&&(me.is_owner||me.can_delete_servants)?`<button class="b bad" onclick="delSrv('${p.id}')">🗑 حذف الخادم</button>`:''}${can&&ad?`<div class="a"><label class="m"><input type="checkbox" style="width:auto" id="ps${p.id}" ${p.can_manage_servants?'checked':''} onchange="setPerm('${p.id}')"> يضيف خدام</label> <label class="m"><input type="checkbox" style="width:auto" id="pa${p.id}" ${p.can_manage_admins?'checked':''} onchange="setPerm('${p.id}')"> يضيف أدمن</label> <label class="m"><input type="checkbox" style="width:auto" id="pr${p.id}" ${p.can_review_requests||p.is_owner?'checked':''} ${p.is_owner?'disabled':''} onchange="setRev('${p.id}')"> يراجع الطلبات</label> <label class="m"><input type="checkbox" style="width:auto" id="pd${p.id}" ${p.can_delete_servants||p.is_owner?'checked':''} ${p.is_owner?'disabled':''} onchange="setDelP('${p.id}')"> يحذف خدام</label></div>`:''}${can&&!ad?`<div class="a"><label class="m"><input type="checkbox" style="width:auto" id="pe${p.id}" ${p.can_edit_members?'checked':''} onchange="setEdit('${p.id}')"> يعدّل بيانات شبابه مباشرة</label></div>`:''}</div>`};
   M(`${regCard}${me.can_manage_servants?`<div class="c"><b>إضافة خادم</b><input id="sn" placeholder="الاسم"><input id="sp" type="tel" placeholder="رقم الموبايل"><select id="sgn"><option value="male">خادم (ولد)</option><option value="female">خادمة (بنت)</option></select><input id="spin" placeholder="الرقم السري (٤ أرقام أو أكتر)"><label class="m"><input type="checkbox" id="sce" style="width:auto"> يعدّل بيانات شبابه مباشرة (من غير موافقة، والأدمن بيراجع بعدين)</label><br><button class="b ok" onclick="addSrv()">إضافة خادم</button></div>`:''}${me.can_manage_admins?`<div class="c"><b>إضافة أدمن</b><input id="an" placeholder="الاسم"><input id="ap" type="tel" placeholder="رقم الموبايل (بيدخل بيه)"><input id="apw" type="password" placeholder="الباسورد (٦ على الأقل)"><label class="m"><input type="checkbox" id="acs" style="width:auto"> يقدر يضيف خدام</label><br><label class="m"><input type="checkbox" id="aca" style="width:auto"> يقدر يضيف أدمن</label><br><label class="m"><input type="checkbox" id="acr" style="width:auto" checked> يراجع الطلبات (يوافق ويرفض)</label><br><label class="m"><input type="checkbox" id="acd" style="width:auto"> يحذف خدام</label><br><button class="b ok" onclick="addAdm()">إضافة أدمن</button></div>`:''}<div class="m">الأدمن</div>${A.map(card).join('')}<div class="m" style="margin-top:8px">الخدام</div>${S.map(card).join('')}`)}
 async function addSrv(){const{data:id,error}=await SB.rpc('admin_create_servant',{p_phone:$('sp').value,p_name:$('sn').value.trim(),p_gender:$('sgn').value,p_pin:$('spin').value});if(error)return toast(error.message);if($('sce').checked&&id)await SB.from('profiles').update({can_edit_members:true}).eq('id',id);toast('تمت الإضافة');tSrv()}
