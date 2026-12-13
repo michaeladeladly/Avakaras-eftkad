@@ -150,11 +150,30 @@ async function trEmpty(){if(!confirm('تفضّي السلة كلها؟ كل ال
 
 /* ===== المشرف: مشاهدة بس ===== */
 let VD=null;
-const VT=[['vsum','📊','ملخص'],['vmem','👥','الشباب'],['vsrv','🙋','الخدام'],['vatt','✅','الحضور'],['vsug','💡','اقتراحات']];
+const VT=[['vsum','📊','ملخص'],['mem','👥','الشباب'],['grid','🗓️','الجدول'],['srv','🙋','الفريق'],['dist','🔀','التوزيع'],['stats','📈','تحليل'],['sug','💡','اقتراحات'],['vatt','✅','الحضور']];
 function vShell(){
-  $('app').innerHTML=`<header>${logo}<b>${esc(me.name)} <span class="m">👁️ مشرف</span></b><button class="b g" onclick="VD=null;vShell()" aria-label="تحديث">🔄</button><button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><main id="mn"><div class="sp"></div></main><nav class="bn">${VT.map(([k,i,n])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><i>${i}</i>${n}</button>`).join('')}</nav><div id="ovl"></div>`;
-  vDraw();
+  const main=VT.slice(0,4),rest=VT.slice(4),cur=rest.find(t=>t[0]===tab);MORE=rest.map(([k,i,n])=>[k,i+' '+n]);
+  $('app').innerHTML=`<header>${logo}<b>${esc(me.name)} <span class="m">👁️ مشرف</span></b><button class="b g" onclick="VD=null;DP=null;vShell()" aria-label="تحديث">🔄</button><button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><main id="mn"><div class="sp"></div></main><nav class="bn">${main.map(([k,i,n])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><i>${i}</i>${n}</button>`).join('')}<button class="${cur?'on':''}" onclick="more()"><i>☰</i>${cur?cur[2]:'المزيد'}</button></nav><div id="ovl"></div>`;
+  const F={mem:tMem,grid:tGrid,srv:tSrv,dist:vDist,stats:tStats,sug:tSug}[tab];F?F():vDraw();
 }
+// المشرف بيشوف نفس شاشات الأدمن، وبنشيل منها أي زرار أو خانة بتعدّل (والداتا بيز كمان بترفض أي تعديل)
+const VOK=/^(go\(|hist\(|svDet\(|tSrv\(\)|shell\(\)|tGrid\(\)|tStats\(\))/,VIN=/^(MS\.(q|g|st|sv)=|GR\.(q|n|sv)=|vFl\()/;
+function scrub(){
+  const mn=$('mn');if(!me||!me.viewer||!mn)return;
+  mn.querySelectorAll('#ff').forEach(e=>(e.closest('.c')||e).remove());
+  if(tab==='sug')mn.querySelectorAll('.c').forEach(c=>{const b=c.querySelector(':scope>b');if(b&&b.textContent.includes('لينك الاقتراحات'))c.remove()});
+  mn.querySelectorAll('button').forEach(e=>{if(!VOK.test(e.getAttribute('onclick')||''))e.remove()});
+  mn.querySelectorAll('input,select,textarea').forEach(e=>{if(!VIN.test(e.getAttribute('oninput')||e.getAttribute('onchange')||''))(e.closest('label')||e).remove()});
+  mn.querySelectorAll('[onclick]:not(button)').forEach(e=>{if(!VOK.test(e.getAttribute('onclick'))){e.removeAttribute('onclick');e.style.cursor=''}});
+  mn.querySelectorAll('a').forEach(e=>e.remove());
+}
+new MutationObserver(()=>{if(me&&me.viewer&&!document.querySelector('#mn #np'))scrub()}).observe($('app'),{childList:true,subtree:true});
+async function vDist(){
+  const[ms,{data:ps}]=await Promise.all([allR('members','*'),SB.from('profiles').select('id,name,role,serves,gender').order('name')]);if(tab!=='dist')return;
+  const S=(ps||[]).filter(p=>p.role==='servant'||p.serves||ms.some(m=>m.servant_id===p.id));
+  const card=(n,L)=>`<details class="c" data-n="${esc((n+' '+L.map(m=>m.name).join(' ')).toLowerCase())}"><summary><b>${esc(n)}</b> <span class="p" style="background:var(--pr)">${L.length}</span></summary>${L.sort((a,b)=>a.name.localeCompare(b.name,'ar')).map(m=>`<div class="m">${esc(m.name)}</div>`).join('')}</details>`;
+  const free=ms.filter(m=>!m.servant_id);
+  M(vSrch()+S.map(p=>card(p.name,ms.filter(m=>m.servant_id===p.id))).join('')+(free.length?card('من غير خادم',free):''))}
 async function vDraw(){
   const t=tab;
   if(!VD){const[ps,ms,ss,at,fu,nt,sg]=await Promise.all([allR('profiles','*'),allR('members','*'),allR('sessions','*'),allR('attendance','*'),allR('followups','*'),allR('member_notes','*'),allR('suggestions','*')]);
@@ -164,7 +183,7 @@ async function vDraw(){
     VD.held=ss.filter(x=>at.some(a=>a.session_id===x.id));VD.ab={};
     for(const m of ms){let n=0;for(const x of VD.held){if(VD.A.has(x.id+m.id))break;if(x.session_date<String(m.created_at||'').slice(0,10))break;n++}VD.ab[m.id]=n}}
   if(tab!==t)return;
-  ({vsum:vSum,vmem:vMem,vsrv:vSrvs,vatt:vAtts,vsug:vSugs,vsm:vSum})[t]?.();
+  ({vsum:vSum,vatt:vAtts})[t]?.();
 }
 const vDate=d=>new Date(d).toLocaleDateString('ar-EG');
 const VK={call:'اتصال',whatsapp:'واتساب',visit:'زيارة'};
@@ -176,15 +195,8 @@ function vMemCard(m){const ab=VD.ab[m.id],nt=VD.nt.filter(n=>n.member_id===m.id)
 function vSum(){const last=VD.held[0],ab=VD.ms.filter(m=>m.status!=='paused'&&VD.ab[m.id]>=3).sort((a,b)=>VD.ab[b.id]-VD.ab[a.id]),mon=Date.now()-30*864e5;
   const row=(l,v)=>`<div class="c r"><span>${l}</span><b>${v}</b></div>`;
   M(row('الشباب',VD.ms.length)+row('الخدام',VD.ps.filter(p=>p.role==='servant'&&p.active).length)+row('من غير خادم',VD.ms.filter(m=>!m.servant_id).length)+row(last?'حضور آخر اجتماع ('+dd(last.session_date)+')':'حضور آخر اجتماع',last?VD.at.filter(a=>a.session_id===last.id).length:'—')+row('افتقاد آخر ٣٠ يوم',VD.fu.filter(f=>Date.parse(f.created_at)>mon).length)+`<h3>غايبين ٣ اجتماعات أو أكتر (${ab.length})</h3>`+ab.map(vMemCard).join(''))}
-function vMem(){M(vSrch()+VD.ms.map(vMemCard).join(''))}
-function vSrvs(){const mon=Date.now()-30*864e5;
-  M(vSrch()+VD.ps.filter(p=>p.role!=='viewer').sort((a,b)=>a.name.localeCompare(b.name,'ar')).map(p=>{const ms=VD.ms.filter(m=>m.servant_id===p.id),fu=VD.fu.filter(f=>f.servant_id===p.id);
-    return`<details class="c" data-n="${esc(p.name.toLowerCase())}"><summary><b>${esc(p.name)}</b> <span class="m">${p.role==='admin'?'أدمن':'خادم'}${p.active?'':' (موقوف)'} • ${ms.length} شاب</span></summary><div class="m">📞 <span dir="ltr">${esc(p.phone||'—')}</span></div><div class="m">افتقاد آخر ٣٠ يوم: ${fu.filter(f=>Date.parse(f.created_at)>mon).length}</div><b>شبابه</b>${ms.length?ms.map(m=>`<div class="m">${esc(m.name)}${VD.ab[m.id]?' — غاب '+VD.ab[m.id]:''}</div>`).join(''):'<div class="m">مفيش</div>'}<b>آخر افتقاد</b>${vFus(fu)}</details>`}).join(''))}
 function vAtts(){M(VD.ss.length?VD.ss.map(x=>{const L=VD.at.filter(a=>a.session_id===x.id).map(a=>VD.mn[a.member_id]).filter(Boolean).sort((a,b)=>a.localeCompare(b,'ar'));
   return`<details class="c"><summary><b>${dd(x.session_date)}</b> <span class="m">${L.length} حاضر</span></summary>${L.map(n=>`<div class="m">${esc(n)}</div>`).join('')}</details>`}).join(''):'<div class="c m">مفيش اجتماعات</div>')}
-function vSugs(){const L=[...VD.sg].sort((a,b)=>b.created_at.localeCompare(a.created_at));
-  M(`<div class="r"><b>الردود: ${L.length}</b></div>`+L.map(r=>`<div class="c"><div class="m">${vDate(r.created_at)}</div>${sA(r).filter(a=>sTxt(a)).map(a=>`<div style="margin-top:6px"><div class="m">${esc(a.t)}</div>${esc(sTxt(a))}</div>`).join('')}</div>`).join(''))}
-
 /* إدارة المشرفين */
 async function tViewers(){const{data}=await SB.from('profiles').select('id,name,phone').eq('role','viewer').order('name');if(tab!=='viewers')return;
   M(`<div class="c"><b>➕ مشرف جديد</b><div class="m">بيشوف الشباب والخدام والحضور والافتقاد، ومش بيقدر يعدّل أي حاجة.</div><input id="vn" placeholder="الاسم"><input id="vp" type="tel" inputmode="tel" placeholder="رقم الموبايل (بيدخل بيه)"><input id="vk" type="password" placeholder="الرقم السري (٦ على الأقل)" autocomplete="new-password"><button class="b ok" onclick="vAdd()">إضافة</button></div>
@@ -204,13 +216,13 @@ async function init(){
   if(!session)return vLogin();
   const{data:p}=await SB.from('profiles').select('*').eq('id',session.user.id).single();
   if(!p||!p.active){await SB.auth.signOut();return vLogin()}
-  me=p;tab=p.role==='admin'?'alerts':p.role==='viewer'?'vsum':'today';shell();
+  me=p.role==='viewer'?{...p,role:'admin',viewer:true,is_owner:false,serves:false}:p;tab=me.viewer?'vsum':p.role==='admin'?'alerts':'today';shell();
 }
 function vLogin(){$('app').innerHTML=`<div class="ctr">${logo}<h2>خدمة الافتقاد</h2><div class="c"><input id="u" placeholder="رقم الموبايل أو اسم المستخدم" autocomplete="username"><input id="pw" type="password" placeholder="الرقم السري" autocomplete="current-password"><button class="b" style="width:100%;margin-top:8px" onclick="login()">دخول</button></div></div>`}
 async function login(){const{error}=await SB.auth.signInWithPassword({email:em($('u').value),password:$('pw').value});if(error)return toast('البيانات غير صحيحة');init()}
 async function logout(){await SB.auth.signOut();me=null;vLogin()}
 function shell(){
-  if(me.role==='viewer')return vShell();
+  if(me.viewer)return vShell();
   const tabs=me.role==='admin'?[['alerts','التنبيهات<b id="bd"></b>'],['sess','الاجتماع'],['att','الحضور'],['grid','الجدول'],['stats','تحليل'],['mem','الشباب'],['dist','التوزيع'],['off','مش هنفتقدهم']].concat(canRev()?[['req','الطلبات']]:[],me.can_manage_servants||me.can_manage_admins?[['srv','الفريق']]:[],[['log','النشاط'],['ver','الآيات']]):[['today','النهارده'],['alerts','التنبيهات<b id="bd"></b>'],['att','الحضور'],['grid','الجدول'],['mine','شبابي']];
   if(me.role==='admin'||me.can_suggestions||me.can_edit_suggestions)tabs.push(['sug','اقتراحات']);
   if(me.role==='admin')tabs.push(['trash','🗑️ السلة']);
@@ -378,7 +390,7 @@ const bdH=(ms,days)=>{const L=bds(ms,days);return L.length?`<div class="c"><b>�
 async function vPw(){
   const{data:q}=await SB.from('profile_requests').select('*').eq('user_id',me.id).order('id',{ascending:false}).limit(1),r=q&&q[0],own=me.is_owner;
   const st=!r?'':r.status==='pending'?`<div class="w">طلبك مستني الموافقة: ${esc(r.name)} • ${esc(r.phone)}</div>`:`<div class="m">آخر طلب: ${r.status==='approved'?'✅ اتوافق':'❌ اترفض'}</div>`;
-  M((me.role==='viewer'?'':`<div class="c"><b>بياناتي</b>${st}<input id="mn1" value="${esc(me.name)}" placeholder="الاسم"><input id="mp1" type="tel" inputmode="tel" value="${esc(me.phone||'')}" placeholder="رقم الموبايل (بتدخل بيه)"><div class="m">${own?'التعديل بيتحفظ على طول.':'التعديل بيتبعت طلب ومش بيتغيّر غير بعد الموافقة.'} لما رقمك يتغيّر هتدخل بالرقم الجديد بنفس الرقم السري.</div><button class="b ok" onclick="saveMe()">${own?'حفظ':'ابعت الطلب'}</button></div>`)+`<div class="c"><b>تغيير الرقم السري</b><input id="np" type="password" placeholder="الرقم السري الجديد (٦ على الأقل)"><button class="b ok" onclick="chPw()">حفظ</button></div>`)}
+  M((me.viewer?'':`<div class="c"><b>بياناتي</b>${st}<input id="mn1" value="${esc(me.name)}" placeholder="الاسم"><input id="mp1" type="tel" inputmode="tel" value="${esc(me.phone||'')}" placeholder="رقم الموبايل (بتدخل بيه)"><div class="m">${own?'التعديل بيتحفظ على طول.':'التعديل بيتبعت طلب ومش بيتغيّر غير بعد الموافقة.'} لما رقمك يتغيّر هتدخل بالرقم الجديد بنفس الرقم السري.</div><button class="b ok" onclick="saveMe()">${own?'حفظ':'ابعت الطلب'}</button></div>`)+`<div class="c"><b>تغيير الرقم السري</b><input id="np" type="password" placeholder="الرقم السري الجديد (٦ على الأقل)"><button class="b ok" onclick="chPw()">حفظ</button></div>`)}
 async function saveMe(){
   const n=$('mn1').value.trim(),p=$('mp1').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g,'');
   if(n.length<3||!/^01\d{9}$/.test(p))return toast('اكتب الاسم ورقم موبايل صح (١١ رقم)');
@@ -655,7 +667,7 @@ const fup=m=>m.status!=='new'&&m.status!=='paused'&&!(m.paused_until&&m.paused_u
 async function hist(id,all){
   M('<div class="m">…</div>');
   const[{data:m},{data:fu},{data:ss},{data:at},{data:ps},{data:pnt}]=await Promise.all([SB.from('members').select('*').eq('id',id).single(),SB.from('followups').select('*').eq('member_id',id),SB.from('sessions').select('id,session_date').lte('session_date',today()).eq('is_open',false).order('session_date'),SB.from('attendance').select('session_id').eq('member_id',id),SB.from('profiles').select('id,name'),SB.from('member_notes').select('*').eq('member_id',id).order('created_at',{ascending:false})]);
-  if(me.role==='admin')SB.from('member_notes').update({seen:true}).eq('member_id',id).eq('seen',false).then(()=>{});
+  if(me.role==='admin'&&!me.viewer)SB.from('member_notes').update({seen:true}).eq('member_id',id).eq('seen',false).then(()=>{});
   if(!m)return M('<button class="b g" onclick="shell()">← رجوع</button><div class="c m">مش لاقي الشاب ده</div>');
   const A=new Set((at||[]).map(a=>a.session_id)),pn=Object.fromEntries((ps||[]).map(p=>[p.id,p.name])),sn=ss||[],F=fu||[],KD={call:'📞 اتصال',whatsapp:'💬 واتساب',visit:'🏠 زيارة'};
   let n=0;for(let i=sn.length-1;i>=0&&!A.has(sn[i].id);i--)n++;
@@ -729,7 +741,7 @@ async function tGrid(){
   const[ms,at,fu,{data:ss0},{data:ps}]=await Promise.all([allR('members','id,name,name_en,gender,servant_id,status'),allR('attendance','session_id,member_id'),allR('followups','member_id,followup_date'),SB.from('sessions').select('id,session_date,is_open').lte('session_date',today()).order('session_date'),adm?SB.from('profiles').select('id,name').or('role.eq.servant,serves.eq.true'):Promise.resolve({data:[]})]);
   const has=new Set(at.map(a=>a.session_id)),ss=(ss0||[]).filter(s=>!adm||s.is_open||has.has(s.id));
   GR.d={ms,A:new Set(at.map(a=>a.session_id+a.member_id)),fu,ss,sv:Object.fromEntries((ps||[]).map(p=>[p.id,p.name])),adm};
-  M(`<div class="c"><div class="r"><input placeholder="🔍 بحث بالاسم" value="${esc(GR.q)}" oninput="GR.q=this.value;drawGrid()"><select onchange="GR.n=+this.value;drawGrid()">${[[8,'آخر ٨'],[16,'آخر ١٦'],[0,'كل الاجتماعات']].map(o=>`<option value="${o[0]}" ${GR.n===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>${adm?`<select onchange="GR.sv=this.value;drawGrid()"><option value="">كل الخدام</option>${Object.entries(GR.d.sv).map(([k,v])=>`<option value="${k}" ${GR.sv===k?'selected':''}>${esc(v)}</option>`).join('')}</select>`:''}<div class="m">✅ حضر • 📞 اتفتقد بعد الغياب • ❌ محدش كلمه • اضغط على الاسم للسجل${GR.d.adm?' • أو على أي خانة لتعديل الحضور (أدمن)':''}</div><button class="b g" onclick="expG()">⬇️ تصدير الجدول Excel</button></div><div id="gt"></div>${adm?`<div class="c"><b>استيراد سجل الافتقاد القديم</b><div class="m">مرة واحدة: بيجيب علامات 📞 من شيت الإكسيل الأول عشان الجدول يبقى زي الإكسيل.</div><input id="ff" type="file" accept=".xlsx"><button class="b" onclick="impFu()">استيراد</button><div id="fp" class="m"></div></div>`:''}`);
+  M(`<div class="c"><div class="r"><input placeholder="🔍 بحث بالاسم" value="${esc(GR.q)}" oninput="GR.q=this.value;drawGrid()"><select onchange="GR.n=+this.value;drawGrid()">${[[8,'آخر ٨'],[16,'آخر ١٦'],[0,'كل الاجتماعات']].map(o=>`<option value="${o[0]}" ${GR.n===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>${adm?`<select onchange="GR.sv=this.value;drawGrid()"><option value="">كل الخدام</option>${Object.entries(GR.d.sv).map(([k,v])=>`<option value="${k}" ${GR.sv===k?'selected':''}>${esc(v)}</option>`).join('')}</select>`:''}<div class="m">✅ حضر • 📞 اتفتقد بعد الغياب • ❌ محدش كلمه • اضغط على الاسم للسجل${GR.d.adm&&!me.viewer?' • أو على أي خانة لتعديل الحضور (أدمن)':''}</div><button class="b g" onclick="expG()">⬇️ تصدير الجدول Excel</button></div><div id="gt"></div>${adm?`<div class="c"><b>استيراد سجل الافتقاد القديم</b><div class="m">مرة واحدة: بيجيب علامات 📞 من شيت الإكسيل الأول عشان الجدول يبقى زي الإكسيل.</div><input id="ff" type="file" accept=".xlsx"><button class="b" onclick="impFu()">استيراد</button><div id="fp" class="m"></div></div>`:''}`);
   drawGrid()}
 async function gtog(mid,sid){const k=sid+mid,had=GR.d.A.has(k),m=GR.d.ms.find(x=>x.id===mid),sn=GR.d.ss.find(x=>x.id===sid);
   if(!confirm((had?'شيل حضور ':'سجّل حضور ')+m.name+' يوم '+dd(sn.session_date)+'؟'))return;
