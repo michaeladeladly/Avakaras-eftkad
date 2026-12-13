@@ -148,6 +148,53 @@ async function trBack(id){const{data,error}=await SB.rpc('trash_restore',{p_id:i
 async function trDel(id){if(!confirm('مسح نهائي؟ مش هينفع يرجع.'))return;const{error}=await SB.rpc('trash_purge',{p_id:id});if(error)return toast(error.message);tTrash()}
 async function trEmpty(){if(!confirm('تفضّي السلة كلها؟ كل اللي فيها هيتمسح نهائي.'))return;const{data,error}=await SB.rpc('trash_purge');if(error)return toast(error.message);toast('اتمسح '+data);tTrash()}
 
+/* ===== المشرف: مشاهدة بس ===== */
+let VD=null;
+const VT=[['vsum','📊','ملخص'],['vmem','👥','الشباب'],['vsrv','🙋','الخدام'],['vatt','✅','الحضور'],['vsug','💡','اقتراحات']];
+function vShell(){
+  $('app').innerHTML=`<header>${logo}<b>${esc(me.name)} <span class="m">👁️ مشرف</span></b><button class="b g" onclick="VD=null;vShell()" aria-label="تحديث">🔄</button><button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><main id="mn"><div class="sp"></div></main><nav class="bn">${VT.map(([k,i,n])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><i>${i}</i>${n}</button>`).join('')}</nav><div id="ovl"></div>`;
+  vDraw();
+}
+async function vDraw(){
+  const t=tab;
+  if(!VD){const[ps,ms,ss,at,fu,nt,sg]=await Promise.all([allR('profiles','*'),allR('members','*'),allR('sessions','*'),allR('attendance','*'),allR('followups','*'),allR('member_notes','*'),allR('suggestions','*')]);
+    ms.sort((a,b)=>a.name.localeCompare(b.name,'ar'));ss.sort((a,b)=>b.session_date.localeCompare(a.session_date));fu.sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
+    VD={ps,ms,ss,at,fu,nt,sg,pn:Object.fromEntries(ps.map(p=>[p.id,p.name])),mn:Object.fromEntries(ms.map(m=>[m.id,m.name])),A:new Set(at.map(a=>a.session_id+a.member_id))};
+    // الاجتماعات اللي اتسجل فيها حضور بس هي اللي بتتحسب غياب
+    VD.held=ss.filter(x=>at.some(a=>a.session_id===x.id));VD.ab={};
+    for(const m of ms){let n=0;for(const x of VD.held){if(VD.A.has(x.id+m.id))break;if(x.session_date<String(m.created_at||'').slice(0,10))break;n++}VD.ab[m.id]=n}}
+  if(tab!==t)return;
+  ({vsum:vSum,vmem:vMem,vsrv:vSrvs,vatt:vAtts,vsug:vSugs,vsm:vSum})[t]?.();
+}
+const vDate=d=>new Date(d).toLocaleDateString('ar-EG');
+const VK={call:'اتصال',whatsapp:'واتساب',visit:'زيارة'};
+const vSrch=()=>`<div class="stk"><input placeholder="🔍 بحث بالاسم" oninput="vFl(this.value)"></div>`;
+function vFl(q){q=q.trim().toLowerCase();document.querySelectorAll('#mn details[data-n]').forEach(e=>e.style.display=e.dataset.n.includes(q)?'':'none')}
+const vFus=L=>L.length?L.slice(0,10).map(f=>`<div class="m">${vDate(f.created_at)} • ${VK[f.kind]||''} • ${f.reached?'اترد':'من غير رد'} • ${esc(VD.mn[f.member_id]||'')} ${VD.pn[f.servant_id]?'— '+esc(VD.pn[f.servant_id]):''}${f.note?' — '+esc(f.note):''}</div>`).join(''):'<div class="m">مفيش افتقاد متسجل</div>';
+function vMemCard(m){const ab=VD.ab[m.id],nt=VD.nt.filter(n=>n.member_id===m.id),last=VD.held.find(x=>VD.A.has(x.id+m.id));
+  return`<details class="c" data-n="${esc((m.name+' '+(m.name_en||'')).toLowerCase())}"><summary><b>${esc(m.name)}</b>${ab?` <span class="p">غاب ${ab}</span>`:''}</summary><div class="m">📞 <span dir="ltr">${esc(m.phone||'—')}</span></div><div class="m">الخادم: ${esc(VD.pn[m.servant_id]||'من غير خادم')}</div>${m.birth_day?`<div class="m">عيد الميلاد: ${m.birth_day}/${m.birth_month}</div>`:''}<div class="m">آخر حضور: ${last?dd(last.session_date):'ماحضرش'}</div><b>الافتقاد</b>${vFus(VD.fu.filter(f=>f.member_id===m.id))}${nt.length?'<b>ملاحظات</b>'+nt.map(n=>`<div class="m">${esc(n.author_name||'')}: ${esc(n.note)}</div>`).join(''):''}</details>`}
+function vSum(){const last=VD.held[0],ab=VD.ms.filter(m=>m.status!=='paused'&&VD.ab[m.id]>=3).sort((a,b)=>VD.ab[b.id]-VD.ab[a.id]),mon=Date.now()-30*864e5;
+  const row=(l,v)=>`<div class="c r"><span>${l}</span><b>${v}</b></div>`;
+  M(row('الشباب',VD.ms.length)+row('الخدام',VD.ps.filter(p=>p.role==='servant'&&p.active).length)+row('من غير خادم',VD.ms.filter(m=>!m.servant_id).length)+row(last?'حضور آخر اجتماع ('+dd(last.session_date)+')':'حضور آخر اجتماع',last?VD.at.filter(a=>a.session_id===last.id).length:'—')+row('افتقاد آخر ٣٠ يوم',VD.fu.filter(f=>Date.parse(f.created_at)>mon).length)+`<h3>غايبين ٣ اجتماعات أو أكتر (${ab.length})</h3>`+ab.map(vMemCard).join(''))}
+function vMem(){M(vSrch()+VD.ms.map(vMemCard).join(''))}
+function vSrvs(){const mon=Date.now()-30*864e5;
+  M(vSrch()+VD.ps.filter(p=>p.role!=='viewer').sort((a,b)=>a.name.localeCompare(b.name,'ar')).map(p=>{const ms=VD.ms.filter(m=>m.servant_id===p.id),fu=VD.fu.filter(f=>f.servant_id===p.id);
+    return`<details class="c" data-n="${esc(p.name.toLowerCase())}"><summary><b>${esc(p.name)}</b> <span class="m">${p.role==='admin'?'أدمن':'خادم'}${p.active?'':' (موقوف)'} • ${ms.length} شاب</span></summary><div class="m">📞 <span dir="ltr">${esc(p.phone||'—')}</span></div><div class="m">افتقاد آخر ٣٠ يوم: ${fu.filter(f=>Date.parse(f.created_at)>mon).length}</div><b>شبابه</b>${ms.length?ms.map(m=>`<div class="m">${esc(m.name)}${VD.ab[m.id]?' — غاب '+VD.ab[m.id]:''}</div>`).join(''):'<div class="m">مفيش</div>'}<b>آخر افتقاد</b>${vFus(fu)}</details>`}).join(''))}
+function vAtts(){M(VD.ss.length?VD.ss.map(x=>{const L=VD.at.filter(a=>a.session_id===x.id).map(a=>VD.mn[a.member_id]).filter(Boolean).sort((a,b)=>a.localeCompare(b,'ar'));
+  return`<details class="c"><summary><b>${dd(x.session_date)}</b> <span class="m">${L.length} حاضر</span></summary>${L.map(n=>`<div class="m">${esc(n)}</div>`).join('')}</details>`}).join(''):'<div class="c m">مفيش اجتماعات</div>')}
+function vSugs(){const L=[...VD.sg].sort((a,b)=>b.created_at.localeCompare(a.created_at));
+  M(`<div class="r"><b>الردود: ${L.length}</b></div>`+L.map(r=>`<div class="c"><div class="m">${vDate(r.created_at)}</div>${sA(r).filter(a=>sTxt(a)).map(a=>`<div style="margin-top:6px"><div class="m">${esc(a.t)}</div>${esc(sTxt(a))}</div>`).join('')}</div>`).join(''))}
+
+/* إدارة المشرفين */
+async function tViewers(){const{data}=await SB.from('profiles').select('id,name,phone').eq('role','viewer').order('name');if(tab!=='viewers')return;
+  M(`<div class="c"><b>➕ مشرف جديد</b><div class="m">بيشوف الشباب والخدام والحضور والافتقاد، ومش بيقدر يعدّل أي حاجة.</div><input id="vn" placeholder="الاسم"><input id="vp" type="tel" inputmode="tel" placeholder="رقم الموبايل (بيدخل بيه)"><input id="vk" type="password" placeholder="الرقم السري (٦ على الأقل)" autocomplete="new-password"><button class="b ok" onclick="vAdd()">إضافة</button></div>
+  ${(data||[]).map(p=>`<div class="c"><b>👁️ ${esc(p.name)}</b><div class="m" dir="ltr">${esc(p.phone||'')}</div><div class="a"><button class="b g" onclick="vPin('${p.id}')">رقم سري جديد</button><button class="b bad" onclick="vDel('${p.id}')">حذف</button></div></div>`).join('')}`)}
+async function vAdd(){const n=$('vn').value.trim(),p=$('vp').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g,''),k=$('vk').value;
+  if(n.length<3||!/^01\d{9}$/.test(p)||k.length<6)return toast('اكتب الاسم ورقم صح ورقم سري ٦ على الأقل');
+  const{error}=await SB.rpc('admin_create_viewer',{p_phone:p,p_name:n,p_pin:k});if(error)return toast(/duplicate|unique|already/i.test(error.message)?'الرقم ده ليه حساب قبل كده':error.message);toast('اتضاف المشرف');tViewers()}
+async function vPin(id){const k=prompt('الرقم السري الجديد (٦ على الأقل)');if(!k)return;const{error}=await SB.rpc('admin_reset_viewer_pin',{p_id:id,p_pin:k});toast(error?error.message:'اتغيّر')}
+async function vDel(id){if(!confirm('تحذف المشرف؟ هتقدر ترجّعه من «السلة».'))return;const{error}=await SB.rpc('admin_delete_viewer',{p_id:id});if(error)return toast(error.message);tViewers()}
+
 async function init(){
   const c=new URLSearchParams(location.search).get('c');
   if(c)return vCheck(c);
@@ -157,22 +204,24 @@ async function init(){
   if(!session)return vLogin();
   const{data:p}=await SB.from('profiles').select('*').eq('id',session.user.id).single();
   if(!p||!p.active){await SB.auth.signOut();return vLogin()}
-  me=p;tab=p.role==='admin'?'alerts':'today';shell();
+  me=p;tab=p.role==='admin'?'alerts':p.role==='viewer'?'vsum':'today';shell();
 }
 function vLogin(){$('app').innerHTML=`<div class="ctr">${logo}<h2>خدمة الافتقاد</h2><div class="c"><input id="u" placeholder="رقم الموبايل أو اسم المستخدم" autocomplete="username"><input id="pw" type="password" placeholder="الرقم السري" autocomplete="current-password"><button class="b" style="width:100%;margin-top:8px" onclick="login()">دخول</button></div></div>`}
 async function login(){const{error}=await SB.auth.signInWithPassword({email:em($('u').value),password:$('pw').value});if(error)return toast('البيانات غير صحيحة');init()}
 async function logout(){await SB.auth.signOut();me=null;vLogin()}
 function shell(){
+  if(me.role==='viewer')return vShell();
   const tabs=me.role==='admin'?[['alerts','التنبيهات<b id="bd"></b>'],['sess','الاجتماع'],['att','الحضور'],['grid','الجدول'],['stats','تحليل'],['mem','الشباب'],['dist','التوزيع'],['off','مش هنفتقدهم']].concat(canRev()?[['req','الطلبات']]:[],me.can_manage_servants||me.can_manage_admins?[['srv','الفريق']]:[],[['log','النشاط'],['ver','الآيات']]):[['today','النهارده'],['alerts','التنبيهات<b id="bd"></b>'],['att','الحضور'],['grid','الجدول'],['mine','شبابي']];
   if(me.role==='admin'||me.can_suggestions||me.can_edit_suggestions)tabs.push(['sug','اقتراحات']);
   if(me.role==='admin')tabs.push(['trash','🗑️ السلة']);
+  if(me.role==='admin'&&(me.is_owner||me.can_manage_admins))tabs.push(['viewers','👁️ المشرفين']);
   if(me.role==='admin'&&me.serves)tabs.unshift(['today','النهارده']);
   const main=me.role!=='admin'?['today','att','mine','alerts']:me.serves?['today','att','alerts','mem']:['alerts','att','mem','sess'];
   const IC={today:'🏠',att:'✅',mine:'👥',mem:'👥',alerts:'🔔',sess:'📅'},name=k=>(tabs.find(t=>t[0]===k)||[])[1],rest=tabs.filter(t=>!main.includes(t[0]));
   MORE=rest;
-  $('app').innerHTML=`<header>${logo}<b>${esc(me.name)}</b>${me.role!=='admin'?'<button class="b g" onclick="tour(0)" aria-label="شرح">؟</button>':''}<button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><main id="mn"><div class="sp"></div></main><nav class="bn">${main.filter(name).map(k=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><i>${IC[k]}</i>${name(k)}</button>`).join('')}<button class="${main.includes(tab)?'':'on'}" onclick="more()"><i>☰</i>${main.includes(tab)?'المزيد':(name(tab)||'المزيد')}</button></nav><div id="ovl"></div>`;
+  $('app').innerHTML=`<header>${logo}<b>${esc(me.name)}</b><button class="b g" onclick="tour(0)" aria-label="شرح">؟</button><button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><main id="mn"><div class="sp"></div></main><nav class="bn">${main.filter(name).map(k=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><i>${IC[k]}</i>${name(k)}</button>`).join('')}<button class="${main.includes(tab)?'':'on'}" onclick="more()"><i>☰</i>${main.includes(tab)?'المزيد':(name(tab)||'المزيد')}</button></nav><div id="ovl"></div>`;
   if(me.role==='servant'&&!seen())tour(0);
-  ({alerts:tAlerts,sess:tSess,stats:tStats,mem:tMem,dist:tDist,off:tOff,req:tReq,srv:tSrv,ver:tVer,log:tLog,today:tToday,att:tAtt,grid:tGrid,mine:tMine,sug:tSug,trash:tTrash})[tab]();buildAlerts().then(D=>{const e=$('bd');if(e)e.textContent=D.length||''}).catch(()=>{})
+  ({alerts:tAlerts,sess:tSess,stats:tStats,mem:tMem,dist:tDist,off:tOff,req:tReq,srv:tSrv,ver:tVer,log:tLog,today:tToday,att:tAtt,grid:tGrid,mine:tMine,sug:tSug,trash:tTrash,viewers:tViewers})[tab]();buildAlerts().then(D=>{const e=$('bd');if(e)e.textContent=D.length||''}).catch(()=>{})
 }
 function go(t){tab=t;openId=null;shell();scrollTo(0,0)}
 let MORE=[];
@@ -180,10 +229,16 @@ function more(){$('ovl').innerHTML=`<div class="ov" onclick="if(event.target===t
 
 /* ===== شرح أول مرة ===== */
 let SEEN=false;
-function seen(){try{return SEEN||!!localStorage.getItem('tour1')}catch(e){return SEEN}}
-const TOUR=[['🏠','النهارده','هنا الشباب اللي محتاجين تفتقدهم. اتصل أو ابعت واتساب، وبعدين دوس «✅ تم».'],['✅','الحضور','يوم الاجتماع دوس على «غائب» يبقى «حاضر». لو دوست غلط دوس «تراجع».'],['👥','شبابي والمزيد','من «شبابي» بتشوف بيانات شبابك، وباقي الحاجات في «المزيد». الشرح ده تلاقيه في زرار «؟».']];
-function tour(i){if(i>=TOUR.length){SEEN=true;try{localStorage.setItem('tour1',1)}catch(e){}$('ovl').innerHTML='';return}
-  const[ic,h,p]=TOUR[i];$('ovl').innerHTML=`<div class="ov"><div class="sh" style="text-align:center"><div style="font-size:48px">${ic}</div><h3>${h}</h3><p>${p}</p><div class="m">${i+1} من ${TOUR.length}</div><div class="big"><button class="b g" onclick="tour(9)">تخطي</button><button class="b ok" onclick="tour(${i+1})">${i<TOUR.length-1?'التالي':'يلا نبدأ'}</button></div></div></div>`}
+function seen(){try{return SEEN||!!localStorage.getItem('tour2')}catch(e){return SEEN}}
+const TOUR=[['🏠','النهارده','هنا الشباب اللي محتاجين تفتقدهم. اتصل أو ابعت واتساب، وبعدين دوس «✅ تم».'],['✅','الحضور','يوم الاجتماع دوس على «غائب» يبقى «حاضر». لو دوست غلط دوس «تراجع».'],['👥','شبابي والمزيد','من «شبابي» بتشوف بيانات شبابك، وباقي الحاجات في «المزيد». الشرح ده تلاقيه في زرار «؟».'],['📲','ضيفه على الموبايل',installHelp]];
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function installHelp(){
+  const and='<b>📱 أندرويد</b><ol><li>افتح اللينك في Chrome (مش من جوه الواتساب).</li><li>دوس ⋮ فوق.</li><li>اختار Add to Home screen أو Install app.</li><li>دوس Install.</li></ol>';
+  const ios='<b>🍏 آيفون</b><ol><li>افتح اللينك في Safari.</li><li>دوس زرار المشاركة (مربع طالع منه سهم).</li><li>انزل واختار Add to Home Screen.</li><li>دوس Add.</li></ol>';
+  return`<div style="text-align:right">${standalone()?'<div class="c">✅ البرنامج متثبّت على الموبايل ده. الخطوات دي علشان تساعد غيرك.</div>':''}${isIOS()?ios+and:and+ios}</div>${IP?`<button class="b" style="width:100%" onclick="$('ins').click()">📲 ثبّت البرنامج دلوقتي</button>`:''}`}
+function tour(i){if(i>=TOUR.length){SEEN=true;try{localStorage.setItem('tour2',1)}catch(e){}$('ovl').innerHTML='';return}
+  const[ic,h,p]=TOUR[i];$('ovl').innerHTML=`<div class="ov"><div class="sh" style="text-align:center"><div style="font-size:48px">${ic}</div><h3>${h}</h3><div>${typeof p==='function'?p():p}</div><div class="m">${i+1} من ${TOUR.length}</div><div class="big"><button class="b g" onclick="tour(9)">تخطي</button><button class="b ok" onclick="tour(${i+1})">${i<TOUR.length-1?'التالي':'يلا نبدأ'}</button></div></div></div>`}
 
 /* ===== التحميل وانقطاع النت ===== */
 let NB=0,LB=null;
@@ -323,7 +378,7 @@ const bdH=(ms,days)=>{const L=bds(ms,days);return L.length?`<div class="c"><b>�
 async function vPw(){
   const{data:q}=await SB.from('profile_requests').select('*').eq('user_id',me.id).order('id',{ascending:false}).limit(1),r=q&&q[0],own=me.is_owner;
   const st=!r?'':r.status==='pending'?`<div class="w">طلبك مستني الموافقة: ${esc(r.name)} • ${esc(r.phone)}</div>`:`<div class="m">آخر طلب: ${r.status==='approved'?'✅ اتوافق':'❌ اترفض'}</div>`;
-  M(`<div class="c"><b>بياناتي</b>${st}<input id="mn1" value="${esc(me.name)}" placeholder="الاسم"><input id="mp1" type="tel" inputmode="tel" value="${esc(me.phone||'')}" placeholder="رقم الموبايل (بتدخل بيه)"><div class="m">${own?'التعديل بيتحفظ على طول.':'التعديل بيتبعت طلب ومش بيتغيّر غير بعد الموافقة.'} لما رقمك يتغيّر هتدخل بالرقم الجديد بنفس الرقم السري.</div><button class="b ok" onclick="saveMe()">${own?'حفظ':'ابعت الطلب'}</button></div><div class="c"><b>تغيير الرقم السري</b><input id="np" type="password" placeholder="الرقم السري الجديد (٦ على الأقل)"><button class="b ok" onclick="chPw()">حفظ</button></div>`)}
+  M((me.role==='viewer'?'':`<div class="c"><b>بياناتي</b>${st}<input id="mn1" value="${esc(me.name)}" placeholder="الاسم"><input id="mp1" type="tel" inputmode="tel" value="${esc(me.phone||'')}" placeholder="رقم الموبايل (بتدخل بيه)"><div class="m">${own?'التعديل بيتحفظ على طول.':'التعديل بيتبعت طلب ومش بيتغيّر غير بعد الموافقة.'} لما رقمك يتغيّر هتدخل بالرقم الجديد بنفس الرقم السري.</div><button class="b ok" onclick="saveMe()">${own?'حفظ':'ابعت الطلب'}</button></div>`)+`<div class="c"><b>تغيير الرقم السري</b><input id="np" type="password" placeholder="الرقم السري الجديد (٦ على الأقل)"><button class="b ok" onclick="chPw()">حفظ</button></div>`)}
 async function saveMe(){
   const n=$('mn1').value.trim(),p=$('mp1').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g,'');
   if(n.length<3||!/^01\d{9}$/.test(p))return toast('اكتب الاسم ورقم موبايل صح (١١ رقم)');
