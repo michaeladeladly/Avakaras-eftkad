@@ -153,7 +153,8 @@ let VD=null;
 const VT=[['vsum','📊','ملخص'],['mem','👥','الشباب'],['grid','🗓️','الجدول'],['srv','🙋','الفريق'],['dist','🔀','التوزيع'],['stats','📈','تحليل'],['sug','💡','اقتراحات'],['vatt','✅','الحضور']];
 function vShell(){
   const main=VT.slice(0,4),rest=VT.slice(4),cur=rest.find(t=>t[0]===tab);MORE=rest.map(([k,i,n])=>[k,i+' '+n]);
-  $('app').innerHTML=`<header>${logo}<b>${esc(me.name)} <span class="m">👁️ مشرف</span></b><button class="b g" onclick="VD=null;DP=null;vShell()" aria-label="تحديث">🔄</button><button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><main id="mn"><div class="sp"></div></main><nav class="bn">${main.map(([k,i,n])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><i>${i}</i>${n}</button>`).join('')}<button class="${cur?'on':''}" onclick="more()"><i>☰</i>${cur?cur[2]:'المزيد'}</button></nav><div id="ovl"></div>`;
+  $('app').innerHTML=`<header>${logo}<b>${esc(me.name)} <span class="m">👁️ مشرف</span></b><button class="b g" onclick="tour(0)" aria-label="شرح">؟</button><button class="b g" onclick="VD=null;DP=null;vShell()" aria-label="تحديث">🔄</button><button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><main id="mn"><div class="sp"></div></main><nav class="bn">${main.map(([k,i,n])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><i>${i}</i>${n}</button>`).join('')}<button class="${cur?'on':''}" onclick="more()"><i>☰</i>${cur?cur[2]:'المزيد'}</button></nav><div id="ovl"></div>`;
+  if(!seen())tour(0);
   const F={mem:tMem,grid:tGrid,srv:tSrv,dist:vDist,stats:tStats,sug:tSug}[tab];F?F():vDraw();
 }
 // المشرف بيشوف نفس شاشات الأدمن، وبنشيل منها أي زرار أو خانة بتعدّل (والداتا بيز كمان بترفض أي تعديل)
@@ -169,8 +170,8 @@ function scrub(){
 }
 new MutationObserver(()=>{if(me&&me.viewer&&!document.querySelector('#mn #np'))scrub()}).observe($('app'),{childList:true,subtree:true});
 async function vDist(){
-  const[ms,{data:ps}]=await Promise.all([allR('members','*'),SB.from('profiles').select('id,name,role,serves,gender').order('name')]);if(tab!=='dist')return;
-  const S=(ps||[]).filter(p=>p.role==='servant'||p.serves||ms.some(m=>m.servant_id===p.id));
+  const[ms,{data:ps}]=await Promise.all([allR('members','*'),SB.from('profiles').select('id,name,role,serves,gender,can_birthdays').order('name')]);if(tab!=='dist')return;
+  const S=(ps||[]).filter(p=>(p.role==='servant'&&!p.can_birthdays)||p.serves||ms.some(m=>m.servant_id===p.id));
   const card=(n,L)=>`<details class="c" data-n="${esc((n+' '+L.map(m=>m.name).join(' ')).toLowerCase())}"><summary><b>${esc(n)}</b> <span class="p" style="background:var(--pr)">${L.length}</span></summary>${L.sort((a,b)=>a.name.localeCompare(b.name,'ar')).map(m=>`<div class="m">${esc(m.name)}</div>`).join('')}</details>`;
   const free=ms.filter(m=>!m.servant_id);
   M(vSrch()+S.map(p=>card(p.name,ms.filter(m=>m.servant_id===p.id))).join('')+(free.length?card('من غير خادم',free):''))}
@@ -216,13 +217,16 @@ function bdCalc(d,off){const now=new Date(),x=new Date(now.getFullYear(),now.get
   // ميزانية الشهر هي آخر رقم الأدمن حدده، والباقي مش بيترحّل
   const b=d.budgets.filter(v=>v.month.slice(0,7)<=key).pop(),budget=b?+b.amount:0,spent=d.items.filter(i=>i.bought_on.slice(0,7)===key).reduce((t,i)=>t+i.qty*i.price,0);
   return{list,mk,m,y,budget,spent}}
+const bdOnly=()=>me.role==='servant'&&me.can_birthdays;
+function bdShell(){tab='bd';$('app').innerHTML=`<header>${logo}<b>${esc(me.name)}</b><button class="b g" onclick="shell()" aria-label="أعياد الميلاد">🎂</button><button class="b g" onclick="tour(0)" aria-label="شرح">؟</button><button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><main id="mn"><div class="sp"></div></main><div id="ovl"></div>`;tBd();if(!seen())tour(0)}
 async function tBd(){const{data,error}=await SB.rpc('bd_data');if(tab!=='bd')return;if(error)return M('<div class="w">حصل خطأ، اعمل refresh</div>');BD=data;bdDraw()}
 function bdDraw(){
   const c=bdCalc(BD,0),left=c.budget-c.spent,adm=me.role==='admin',miss=BD.members.filter(m=>!m.d||!m.m).length;
   const top=`<div class="c"><b>💰 ميزانية ${MN[new Date().getMonth()]}</b><div class="r"><span>الميزانية<br><b>${money(c.budget)}</b></span><span>المصروف<br><b>${money(c.spent)}</b></span><span>المتبقي<br><b style="color:${left<0?'var(--bad)':'var(--ok)'}">${money(left)}</b></span></div>${adm?`<div class="r"><input id="bg" type="number" inputmode="decimal" placeholder="حدد ميزانية الشهر"><button class="b" onclick="bdBudget()">حفظ</button></div>`:c.budget?'':'<div class="m">الأدمن لسه ما حددش ميزانية.</div>'}</div>`;
   const reqs=adm&&BD.reqs.length?BD.reqs.map(r=>{const m=BD.members.find(x=>x.id===r.member_id)||{};return`<div class="c"><b>🎂 طلب تاريخ ميلاد: ${esc(m.name)}</b><div class="m">${m.d?`الحالي ${m.d}/${m.m} • `:''}الجديد ${r.day}/${r.month}${r.by?' • من '+esc(r.by):''}</div><div class="a"><button class="b ok" onclick="bdDec(${r.id},true)">موافقة</button><button class="b bad" onclick="bdDec(${r.id},false)">رفض</button></div></div>`}).join(''):'';
   const tabs=[['now','الشهر ده'],['next','الشهر الجاي'],['miss',`من غير تاريخ (${miss})`],['all','كل الشباب'],['store','🎁 المخزن']].map(([k,n])=>`<button class="b ${BV===k?'':'g'}" onclick="BV='${k}';BQ='';BE=null;bdDraw()">${n}</button>`).join('');
-  M(`${top}${reqs}<div class="a" style="margin:8px 0">${tabs}</div>${BV==='store'?'<div id="bl"></div>':`<div class="stk"><input placeholder="🔍 اكتب الاسم أو الرقم" value="${esc(BQ)}" oninput="BQ=this.value;bdList()"></div><div id="bl"></div>`}`);
+  const td=bdCalc(BD,0).list.filter(m=>m.d===new Date().getDate());
+  M(`${td.length?`<div class="w">🎉 عيد ميلاد النهارده: ${td.map(m=>esc(m.name)).join('، ')}</div>`:''}${top}${reqs}<div class="a" style="margin:8px 0">${tabs}</div>${BV==='store'?'<div id="bl"></div>':`<div class="stk"><input placeholder="🔍 اكتب الاسم أو الرقم" value="${esc(BQ)}" oninput="BQ=this.value;bdList()"></div><div id="bl"></div>`}`);
   BV==='store'?bdStore():bdList()}
 function bdList(){
   const off=BV==='next'?1:0,c=bdCalc(BD,off),q=nz(BQ),dg=BQ.replace(/\D/g,''),byLast=(a,b)=>String(b.last||'').localeCompare(String(a.last||''))||a.name.localeCompare(b.name,'ar');
@@ -255,7 +259,10 @@ async function bdDate(id){const d=+$('dy'+id).value,m=+$('mo'+id).value;if(!d||!
   toast(data==='applied'?'اتحفظ':data==='requested'?'اتبعت للأدمن':'اختار تاريخ صح');ALC=null;tBd()}
 const bdDec=(id,ok)=>bdRun('bd_req_decide',{p_id:id,p_ok:ok},ok?'اتوافق':'اترفض');
 async function bdBudget(){const v=$('bg').value;if(v===''||+v<0)return toast('اكتب المبلغ');await bdRun('bd_set_budget',{p_month:today(),p_amount:+v},'الميزانية اتحفظت')}
-async function setBd(id){const{error}=await SB.from('profiles').update({can_birthdays:$('pb'+id).checked}).eq('id',id);error?toast(error.message):toast('تم تحديث الصلاحية (تظهر للخادم لما يعمل refresh)')}
+async function setBd(id){
+  if($('pb'+id).checked){const{count}=await SB.from('members').select('*',{count:'exact',head:true}).eq('servant_id',id);
+    if(!confirm('مسؤول أعياد الميلاد مش بيتوزع عليه افتقاد، وصفحته هتبقى أعياد الميلاد بس.'+(count?` عنده ${count} شاب هيبقوا «من غير خادم» ولازم توزعهم.`:''))){$('pb'+id).checked=false;return}}
+  const{error}=await SB.from('profiles').update({can_birthdays:$('pb'+id).checked}).eq('id',id);if(error)return toast(error.message);DP=null;ALC=null;toast('تم تحديث الصلاحية (تظهر للخادم لما يعمل refresh)');tSrv()}
 
 async function init(){
   const c=new URLSearchParams(location.search).get('c');
@@ -273,6 +280,7 @@ async function login(){const{error}=await SB.auth.signInWithPassword({email:em($
 async function logout(){await SB.auth.signOut();me=null;vLogin()}
 function shell(){
   if(me.viewer)return vShell();
+  if(bdOnly())return bdShell();
   const tabs=me.role==='admin'?[['alerts','التنبيهات<b id="bd"></b>'],['sess','الاجتماع'],['att','الحضور'],['grid','الجدول'],['stats','تحليل'],['mem','الشباب'],['dist','التوزيع'],['off','مش هنفتقدهم']].concat(canRev()?[['req','الطلبات']]:[],me.can_manage_servants||me.can_manage_admins?[['srv','الفريق']]:[],[['log','النشاط'],['ver','الآيات']]):[['today','النهارده'],['alerts','التنبيهات<b id="bd"></b>'],['att','الحضور'],['grid','الجدول'],['mine','شبابي']];
   if(me.role==='admin'||me.can_suggestions||me.can_edit_suggestions)tabs.push(['sug','اقتراحات']);
   if(me.role==='admin'||me.can_birthdays)tabs.push(['bd','🎂 أعياد الميلاد']);
@@ -292,7 +300,11 @@ function more(){$('ovl').innerHTML=`<div class="ov" onclick="if(event.target===t
 
 /* ===== شرح أول مرة ===== */
 let SEEN=false;
-function seen(){try{return SEEN||!!localStorage.getItem('tour2')}catch(e){return SEEN}}
+function seen(){try{return SEEN||!!localStorage.getItem(tourKey())}catch(e){return SEEN}}
+const tourKey=()=>me.viewer?'tour_viewer':bdOnly()?'tour_bd':'tour2';
+const TOUR_V=[['👁️','أهلاً بيك يا مشرف','إنت بتشوف كل حاجة زي الأدمن، من غير ما تقدر تعدّل. علشان تحدّث البيانات دوس 🔄.'],['👥','الشباب والجدول والفريق','من الشريط اللي تحت: «ملخص»، «الشباب» (و«📜 السجل» لكل واحد)، «الجدول» للحضور، و«الفريق» للخدام.'],['☰','المزيد','هتلاقي فيه التوزيع، التحليل، الاقتراحات، والحضور.'],['📲','ضيفه على الموبايل',installHelp]];
+const TOUR_B=[['🎂','أعياد الميلاد','هتلاقي أعياد الشهر ده والشهر الجاي. اتصل أو ابعت واتساب برسالة تهنئة جاهزة، وعلّم إنه اتهنّى.'],['💰','الميزانية والمخزن','فوق: الميزانية والمصروف والمتبقي. في «🎁 المخزن» سجّل اللي اشتريته (الاسم والعدد والسعر)، ولما تسلّم هدية اختارها من كارت الشاب.'],['🔍','تواريخ ناقصة','في «من غير تاريخ» ابحث بالاسم وضيف تاريخ الميلاد. بيتبعت للأدمن يوافق عليه.'],['📲','ضيفه على الموبايل',installHelp]];
+const tourList=()=>me.viewer?TOUR_V:bdOnly()?TOUR_B:TOUR;
 const TOUR=[['🏠','النهارده','هنا الشباب اللي محتاجين تفتقدهم. اتصل أو ابعت واتساب، وبعدين دوس «✅ تم».'],['✅','الحضور','يوم الاجتماع دوس على «غائب» يبقى «حاضر». لو دوست غلط دوس «تراجع».'],['👥','شبابي والمزيد','من «شبابي» بتشوف بيانات شبابك، وباقي الحاجات في «المزيد». الشرح ده تلاقيه في زرار «؟».'],['📲','ضيفه على الموبايل',installHelp]];
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -300,8 +312,8 @@ function installHelp(){
   const and='<b>📱 أندرويد</b><ol><li>افتح اللينك في Chrome (مش من جوه الواتساب).</li><li>دوس ⋮ فوق.</li><li>اختار Add to Home screen أو Install app.</li><li>دوس Install.</li></ol>';
   const ios='<b>🍏 آيفون</b><ol><li>افتح اللينك في Safari.</li><li>دوس زرار المشاركة (مربع طالع منه سهم).</li><li>انزل واختار Add to Home Screen.</li><li>دوس Add.</li></ol>';
   return`<div style="text-align:right">${standalone()?'<div class="c">✅ البرنامج متثبّت على الموبايل ده. الخطوات دي علشان تساعد غيرك.</div>':''}${isIOS()?ios+and:and+ios}</div>${IP?`<button class="b" style="width:100%" onclick="$('ins').click()">📲 ثبّت البرنامج دلوقتي</button>`:''}`}
-function tour(i){if(i>=TOUR.length){SEEN=true;try{localStorage.setItem('tour2',1)}catch(e){}$('ovl').innerHTML='';return}
-  const[ic,h,p]=TOUR[i];$('ovl').innerHTML=`<div class="ov"><div class="sh" style="text-align:center"><div style="font-size:48px">${ic}</div><h3>${h}</h3><div>${typeof p==='function'?p():p}</div><div class="m">${i+1} من ${TOUR.length}</div><div class="big"><button class="b g" onclick="tour(9)">تخطي</button><button class="b ok" onclick="tour(${i+1})">${i<TOUR.length-1?'التالي':'يلا نبدأ'}</button></div></div></div>`}
+function tour(i){const L=tourList();if(i>=L.length){SEEN=true;try{localStorage.setItem(tourKey(),1)}catch(e){}$('ovl').innerHTML='';return}
+  const[ic,h,p]=L[i];$('ovl').innerHTML=`<div class="ov"><div class="sh" style="text-align:center"><div style="font-size:48px">${ic}</div><h3>${h}</h3><div>${typeof p==='function'?p():p}</div><div class="m">${i+1} من ${L.length}</div><div class="big"><button class="b g" onclick="tour(9)">تخطي</button><button class="b ok" onclick="tour(${i+1})">${i<L.length-1?'التالي':'يلا نبدأ'}</button></div></div></div>`}
 
 /* ===== التحميل وانقطاع النت ===== */
 let NB=0,LB=null;
@@ -357,7 +369,7 @@ async function closeS(id){await SB.from('sessions').update({is_open:false}).eq('
 let MS={q:'',g:'',sv:'',st:'',edit:null,del:null,add:false};
 const IMPBOX='<div class="c"><b>استيراد من Excel</b><div class="m">ارفع ملف الافتقاد (الشيت الأول). بيتستورد الشباب وسجل الحضور.</div><input id="xf" type="file" accept=".xlsx"><button class="b" onclick="impX()">استيراد</button><div id="ip" class="m"></div></div>';
 async function tMem(){
-  const[ms,{data:ps},{data:pnl}]=await Promise.all([allR('members','*'),SB.from('profiles').select('id,name,gender').or('role.eq.servant,serves.eq.true').eq('active',true),SB.from('member_notes').select('member_id')]);window._pn=new Set((pnl||[]).map(x=>x.member_id));window._ms=ms;window._ps=ps||[];
+  const[ms,{data:ps},{data:pnl}]=await Promise.all([allR('members','*'),SB.from('profiles').select('id,name,gender').or('role.eq.servant,serves.eq.true').eq('can_birthdays',false).eq('active',true),SB.from('member_notes').select('member_id')]);window._pn=new Set((pnl||[]).map(x=>x.member_id));window._ms=ms;window._ps=ps||[];
   const so=(v,l,k)=>`<option value="${v}" ${MS[k]===v?'selected':''}>${l}</option>`;
   M(`${ms.length?'':IMPBOX}<div class="c"><input placeholder="🔍 بحث بالاسم أو الرقم" value="${esc(MS.q)}" oninput="MS.q=this.value;ml()"><div class="r"><select onchange="MS.g=this.value;ml()">${so('','كل الشباب','g')}${so('male','ولد','g')}${so('female','بنت','g')}${so('x','بدون جنس','g')}</select><select onchange="MS.st=this.value;ml()">${so('','كل الحالات','st')}${so('active','نشط','st')}${so('paused','مش هنفتقده / بعد فترة','st')}${so('new','جداد','st')}</select></div><select onchange="MS.sv=this.value;ml()">${so('','كل الخدام','sv')}${so('-','بدون خادم','sv')}${_ps.map(p=>so(p.id,esc(p.name),'sv')).join('')}</select><button class="b ok" style="margin-top:6px" onclick="MS.add=!MS.add;$('adf').innerHTML=MS.add?addForm():''">➕ إضافة شاب</button></div><div id="adf">${MS.add?addForm():''}</div><div id="ml"></div>`);ml()}
 const svn=id=>(_ps.find(p=>p.id===id)||{}).name;
@@ -388,7 +400,7 @@ async function impX(){
   for(let j=8;j<h.length;j++){const x=/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(String(h[j]||''));if(!x)continue;const d=+x[1],mo=+x[2];
     if(x[3])yr=+x[3]<100?2000+ +x[3]:+x[3];else if(mo<pm)yr++;pm=mo;
     if(rows.slice(4).some(r=>r[3]&&r[j]))cols.push({j,date:`${yr}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`})}
-  const ppl=rows.slice(4).filter(r=>r[3]&&String(r[3]).trim()),{data:ps}=await SB.from('profiles').select('id,name,gender').or('role.eq.servant,serves.eq.true');
+  const ppl=rows.slice(4).filter(r=>r[3]&&String(r[3]).trim()),{data:ps}=await SB.from('profiles').select('id,name,gender').or('role.eq.servant,serves.eq.true').eq('can_birthdays',false);
   const out=ppl.map(r=>{const g=String(r[1]||'').includes('ولد')?'male':String(r[1]||'').includes('بنت')?'female':null,sn=String(r[2]||'').trim(),sv=sn&&(ps||[]).find(p=>p.gender===g&&p.name.split(' ')[0]===sn),b=pdob(r[4]);
     return{name:String(r[3]).trim(),phone:r[5]?String(r[5]).trim():null,gender:g,notes:r[0]?String(r[0]).trim():null,birth_day:b.d||null,birth_month:b.m||null,birth_year:b.y||null,servant_id:sv?sv.id:null}});
   ip.textContent='رفع الشباب…';const ids=[];
@@ -460,7 +472,7 @@ async function setSt(id,v){const{error}=await SB.from('members').update({status:
 /* distribution */
 let DP=null;
 async function tDist(){await releaseDue();await loadFS();
-  if(!DP){const[{data:ms},{data:ps},{data:bp}]=await Promise.all([SB.from('members').select('id,name,gender,servant_id,status,paused_until,cross_gender_ok').order('name'),SB.from('profiles').select('id,name,gender').or('role.eq.servant,serves.eq.true').eq('active',true),SB.from('banned_pairs').select('*')]);const fm0=(ms||[]).filter(fup);DP={ms:fm0,ps:ps||[],bp:bp||[],plan:null,sel:new Set(),pin:Object.fromEntries(fm0.filter(m=>m.cross_gender_ok&&m.servant_id).map(m=>[m.id,m.servant_id]))}}
+  if(!DP){const[{data:ms},{data:ps},{data:bp}]=await Promise.all([SB.from('members').select('id,name,gender,servant_id,status,paused_until,cross_gender_ok').order('name'),SB.from('profiles').select('id,name,gender').or('role.eq.servant,serves.eq.true').eq('can_birthdays',false).eq('active',true),SB.from('banned_pairs').select('*')]);const fm0=(ms||[]).filter(fup);DP={ms:fm0,ps:ps||[],bp:bp||[],plan:null,sel:new Set(),pin:Object.fromEntries(fm0.filter(m=>m.cross_gender_ok&&m.servant_id).map(m=>[m.id,m.servant_id]))}}
   if(DP.rd===undefined){const{data:st}=await SB.from('app_settings').select('value').eq('key','rotation_days').maybeSingle();DP.rd=+(st&&st.value)||60}
   if(!DP.plan)genPlan();draw()
 }
@@ -511,7 +523,7 @@ async function tMine(){
   <div class="m">طلباتك الأخيرة</div>${(rq||[]).map(r=>`<div class="c m">${{add:'إضافة',edit:'تعديل',delete:'حذف',release:'إعفاء'}[r.kind]} — ${esc(r.payload.name||'')} ${st[r.status]}</div>`).join('')}`)
 }
 async function tReq(){
-  const[{data:rq},{data:sv},{data:hs}]=await Promise.all([SB.from('change_requests').select('*,rb:profiles!requested_by(name),mem:members!member_id(name,phone,gender,servant_id)').eq('status','pending').order('created_at'),SB.from('profiles').select('id,name,gender').or('role.eq.servant,serves.eq.true').eq('active',true),SB.from('change_requests').select('kind,status,payload,decided_at,rb:profiles!requested_by(name)').neq('status','pending').order('decided_at',{ascending:false}).limit(15)]);
+  const[{data:rq},{data:sv},{data:hs}]=await Promise.all([SB.from('change_requests').select('*,rb:profiles!requested_by(name),mem:members!member_id(name,phone,gender,servant_id)').eq('status','pending').order('created_at'),SB.from('profiles').select('id,name,gender').or('role.eq.servant,serves.eq.true').eq('can_birthdays',false).eq('active',true),SB.from('change_requests').select('kind,status,payload,decided_at,rb:profiles!requested_by(name)').neq('status','pending').order('decided_at',{ascending:false}).limit(15)]);
   const{data:jr}=await SB.from('join_requests').select('*').eq('status','pending').order('created_at');
   const jhtml=(jr||[]).map(j=>`<div class="c"><b>🆕 شاب جديد (QR)</b><div>${esc(j.name)} • ${esc(j.phone)} • ${j.gender==='female'?'بنت':'ولد'}${j.birth_day?` • ميلاد ${j.birth_day}/${j.birth_month||'—'}`:''}</div><select id="js${j.id}"><option value="">وزّعه بعدين</option>${(sv||[]).filter(p=>p.gender===j.gender).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><div class="a"><button class="b ok" onclick="jdec('${j.id}',true)">موافقة وتسجيل الحضور</button><button class="b bad" onclick="jdec('${j.id}',false)">رفض</button></div></div>`).join('');
   const{data:pq}=await SB.from('profile_requests').select('*,u:profiles!user_id(name,phone)').eq('status','pending').order('created_at');
@@ -535,7 +547,7 @@ async function decide(id,ok){const{data:r}=await SB.from('change_requests').sele
 
 /* analytics + export */
 async function tStats(){
-  const[ms,at,fu,{data:ss},{data:ps},{count:pc}]=await Promise.all([allR('members','*'),allR('attendance','session_id,member_id'),allR('followups','member_id,servant_id,followup_date,reached'),SB.from('sessions').select('*').lte('session_date',today()).eq('is_open',false).order('session_date'),SB.from('profiles').select('id,name').or('role.eq.servant,serves.eq.true'),SB.from('change_requests').select('*',{count:'exact',head:true}).eq('status','pending')]);
+  const[ms,at,fu,{data:ss},{data:ps},{count:pc}]=await Promise.all([allR('members','*'),allR('attendance','session_id,member_id'),allR('followups','member_id,servant_id,followup_date,reached'),SB.from('sessions').select('*').lte('session_date',today()).eq('is_open',false).order('session_date'),SB.from('profiles').select('id,name').or('role.eq.servant,serves.eq.true').eq('can_birthdays',false),SB.from('change_requests').select('*',{count:'exact',head:true}).eq('status','pending')]);
   const A=new Set(at.map(a=>a.session_id+a.member_id)),sv={};ps.forEach(p=>sv[p.id]=p.name);
   const act=ms.filter(fup),mi=mk(ss,A),R=act.map(m=>({m,n:mi(m)})),last=ss[ss.length-1],cnt=s=>act.filter(m=>A.has(s.id+m.id)).length,l4=ss.slice(-4).map(cnt);
   const risk=R.filter(x=>x.n>=3).sort((a,b)=>b.n-a.n),f=new Set(fu.filter(x=>x.followup_date>=(last?last.session_date:'')).map(x=>x.member_id));
@@ -623,7 +635,7 @@ async function tSrv(){
   const regCard=canS?`<div class="c"><b>🔗 رابط تسجيل الخدام</b>${tk?`<div class="m">التسجيل مفتوح. كل مرة تفتحه بيتعمل لينك جديد، ولما تقفله اللينك بيبطل.</div><input readonly dir="ltr" value="${esc(srvLink(tk))}" onclick="this.select()"><div class="a"><button class="b ok" onclick="srvCopy('${tk}')">نسخ اللينك</button><a class="b g" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('سجّل كخادم من هنا: '+srvLink(tk))}">مشاركة</a><button class="b bad" onclick="srvTog(false)">قفل التسجيل</button></div>`:`<div class="m">التسجيل مقفول.</div><button class="b ok" onclick="srvTog(true)">فتح التسجيل (لينك جديد)</button>`}</div>${(sq||[]).map(r=>`<div class="c"><b>🆕 طلب خادم: ${esc(r.name)}</b><div class="m">${esc(r.phone)} • ${r.gender==='female'?'خادمة':'خادم'}</div><div class="a"><button class="b ok" onclick="srvDec('${r.id}',true)">موافقة وإنشاء حساب</button><button class="b bad" onclick="srvDec('${r.id}',false)">رفض</button></div></div>`).join('')}`:'';
   const{data:ps}=await SB.from('profiles').select('*').order('name'),A=(ps||[]).filter(p=>p.role==='admin'),S=(ps||[]).filter(p=>p.role==='servant');
   const[ms2,at2,fu2,{data:ss2}]=await Promise.all([allR('members','*'),allR('attendance','session_id,member_id'),allR('followups','member_id,servant_id,followup_date,reached,kind,reason'),SB.from('sessions').select('id,session_date').lte('session_date',today()).eq('is_open',false).order('session_date')]);
-  window._sv={ms:ms2,ss:ss2||[],A:new Set(at2.map(a=>a.session_id+a.member_id)),fu:fu2,F:await loadFS()};window._svp=ps||[];window._svs={};(ps||[]).forEach(p=>{if(p.role==='servant'||p.serves||ms2.some(m=>m.servant_id===p.id))_svs[p.id]=svStats(p.id)});
+  window._sv={ms:ms2,ss:ss2||[],A:new Set(at2.map(a=>a.session_id+a.member_id)),fu:fu2,F:await loadFS()};window._svp=ps||[];window._svs={};(ps||[]).forEach(p=>{if(!p.can_birthdays&&(p.role==='servant'||p.serves)||ms2.some(m=>m.servant_id===p.id))_svs[p.id]=svStats(p.id)});
   const card=p=>{const ad=p.role==='admin',can=!p.is_owner&&p.id!==me.id&&(ad?me.can_manage_admins:me.can_manage_servants),pm=[p.can_manage_servants?'يضيف خدام':'',p.can_manage_admins?'يضيف أدمن':'',(p.can_review_requests||p.is_owner)?'يراجع الطلبات':'',(p.can_delete_servants||p.is_owner)?'يحذف خدام':''].filter(Boolean).join(' • ');
     return`<div class="c"><div class="r"><div><b>${esc(p.name)}</b> <span class="m">${ad?(p.is_owner?'المسؤول الأول':'أدمن'):G(p.gender)}${p.phone?' • '+esc(p.phone):''}${p.active?'':' • موقوف'}</span>${ad?`<div class="m">${pm||'بدون صلاحيات إضافة'}</div>`:''}</div>${can?`<button class="b ${p.active?'g':'ok'}" onclick="actSrv('${p.id}',${!p.active})">${p.active?'إيقاف':'تفعيل'}</button>`:''}</div>
     ${svLine(p)}${can?`<div class="r"><input id="rp${p.id}" placeholder="رقم سري جديد"><button class="b" onclick="rstPin('${p.id}')">تغيير</button></div>`:''}
@@ -636,7 +648,7 @@ async function addAdm(){const{data:id,error}=await SB.rpc('admin_create_admin',{
 async function setRev(id){const{error}=await SB.from('profiles').update({can_review_requests:$('pr'+id).checked}).eq('id',id);error?toast(error.message):toast('تم تحديث الصلاحية (تظهر له عند دخوله تاني)')}
 async function setPerm(id){const{error}=await SB.rpc('admin_set_perms',{p_user:id,p_servants:$('ps'+id).checked,p_admins:$('pa'+id).checked});error?toast(error.message):toast('تم تحديث الصلاحيات')}
 async function rstPin(id){const{error}=await SB.rpc('admin_reset_pin',{p_user:id,p_pin:$('rp'+id).value});error?toast(error.message):toast('تم تغيير الرقم السري')}
-async function delSrv(id){const[{data:p},{count},{data:ps}]=await Promise.all([SB.from('profiles').select('id,name,gender').eq('id',id).single(),SB.from('members').select('*',{count:'exact',head:true}).eq('servant_id',id),SB.from('profiles').select('id,name,gender').or('role.eq.servant,serves.eq.true').eq('active',true).neq('id',id)]);
+async function delSrv(id){const[{data:p},{count},{data:ps}]=await Promise.all([SB.from('profiles').select('id,name,gender').eq('id',id).single(),SB.from('members').select('*',{count:'exact',head:true}).eq('servant_id',id),SB.from('profiles').select('id,name,gender').or('role.eq.servant,serves.eq.true').eq('can_birthdays',false).eq('active',true).neq('id',id)]);
   M(`<button class="b g" onclick="tSrv()">← رجوع</button><div class="c"><h3>حذف ${esc(p.name)}؟</h3><div class="m">الحساب هيتمسح ومش هيعرف يدخل تاني. افتقاداته القديمة هتفضل في السجل باسمه.</div><div class="m">معاه <b>${count||0}</b> شاب. تعمل فيهم إيه؟</div><select id="dto"><option value="">سيبهم من غير خادم (وزّعهم من التوزيع)</option>${(ps||[]).map(x=>`<option value="${x.id}">انقلهم لـ ${esc(x.name)} (${G(x.gender)}) — نفس الجنس بس</option>`).join('')}</select><button class="b bad" style="width:100%;margin-top:8px" onclick="doDelSrv('${id}')">احذف (يروح السلة)</button></div>`)}
 async function doDelSrv(id){if(!confirm('تحذف الخادم؟ هتقدر ترجّعه من «السلة».'))return;const{data,error}=await SB.rpc('admin_delete_servant',{p_id:id,p_to:$('dto').value||null});if(error)return toast(error.message);ALC=null;DP=null;toast(`اتحذف — اتنقل ${data.moved} وفضل ${data.unassigned} من غير خادم`);tSrv()}
 async function setDelP(id){const{error}=await SB.from('profiles').update({can_delete_servants:$('pd'+id).checked}).eq('id',id);error?toast(error.message):toast('تم تحديث الصلاحية')}
@@ -656,7 +668,7 @@ async function buildAlerts(force){
   if(!force&&ALC&&Date.now()-ALC.t<60000)return ALC.d;
   await releaseDue();
   const adm=me.role==='admin';
-  const[ms,at,fu,{data:ss},{data:ps},rq]=await Promise.all([allR('members','*'),allR('attendance','session_id,member_id'),allR('followups','member_id,servant_id,followup_date,reason,note,created_at'),SB.from('sessions').select('*').lte('session_date',today()).eq('is_open',false).order('session_date'),adm?SB.from('profiles').select('id,name').or('role.eq.servant,serves.eq.true'):Promise.resolve({data:[]}),adm?SB.from('change_requests').select('*',{count:'exact',head:true}).eq('status','pending'):SB.from('change_requests').select('kind,status,payload').eq('requested_by',me.id).neq('status','pending').gte('decided_at',new Date(Date.now()-7*864e5).toISOString())]);
+  const[ms,at,fu,{data:ss},{data:ps},rq]=await Promise.all([allR('members','*'),allR('attendance','session_id,member_id'),allR('followups','member_id,servant_id,followup_date,reason,note,created_at'),SB.from('sessions').select('*').lte('session_date',today()).eq('is_open',false).order('session_date'),adm?SB.from('profiles').select('id,name').or('role.eq.servant,serves.eq.true').eq('can_birthdays',false):Promise.resolve({data:[]}),adm?SB.from('change_requests').select('*',{count:'exact',head:true}).eq('status','pending'):SB.from('change_requests').select('kind,status,payload').eq('requested_by',me.id).neq('status','pending').gte('decided_at',new Date(Date.now()-7*864e5).toISOString())]);
   const A=new Set(at.map(a=>a.session_id+a.member_id)),sv={},mn={};(ps||[]).forEach(p=>sv[p.id]=p.name);ms.forEach(m=>mn[m.id]=m);
   const act=ms.filter(m=>fup(m)),mi=mk(ss,A),R=act.map(m=>({m,n:mi(m)})),last=ss[ss.length-1],since=last?last.session_date:'',D=[],add=(i,t,b,g)=>D.push({i,t,b,g}),ln=x=>`<div class="m">${x}</div>`,nm=m=>esc(m.name)+(adm&&m.servant_id?` <span class="m">(${esc(sv[m.servant_id]||'')})</span>`:'');
   if(me.role==='admin'||me.can_birthdays){const{data:bd}=await SB.rpc('bd_data');if(bd){const c=bdCalc(bd,0),td=c.list.filter(m=>m.d===new Date().getDate()&&!(c.mk[m.id]||{}).greeted);
@@ -689,7 +701,7 @@ async function tAlerts(){M('<div class="m">…</div>');const D=await buildAlerts
 /* ===== list of not-visited youth ===== */
 let OF={sel:new Set(),q:''};
 async function tOff(){await releaseDue();
-  const[ms,{data:ps},{data:sx}]=await Promise.all([allR('members','*'),SB.from('profiles').select('id,name,gender').or('role.eq.servant,serves.eq.true').eq('active',true),SB.from('sessions').select('id,session_date')]);
+  const[ms,{data:ps},{data:sx}]=await Promise.all([allR('members','*'),SB.from('profiles').select('id,name,gender').or('role.eq.servant,serves.eq.true').eq('can_birthdays',false).eq('active',true),SB.from('sessions').select('id,session_date')]);
   const nw=ms.filter(m=>m.status==='new'),cnt={},lst={},sd=Object.fromEntries((sx||[]).map(x=>[x.id,x.session_date]));
   if(nw.length){const{data:at}=await SB.from('attendance').select('session_id,member_id').in('member_id',nw.map(m=>m.id));(at||[]).forEach(a=>{cnt[a.member_id]=(cnt[a.member_id]||0)+1;const d=sd[a.session_id];if(d&&(!lst[a.member_id]||d>lst[a.member_id]))lst[a.member_id]=d})}
   const ncard=m=>`<div class="c"><div class="r"><span><b>${esc(m.name)}</b> <span class="m">${esc(m.phone||'')}</span></span><span class="p" style="background:${(cnt[m.id]||0)>=2?'var(--ok)':'var(--wn)'}">حضر ${cnt[m.id]||0} مرة</span></div>${m.name_en?`<div class="m" dir="ltr" style="text-align:right">${esc(m.name_en)}</div>`:''}<div class="m">${m.gender==='female'?'بنت':'ولد'}${lst[m.id]?' • آخر حضور '+dd(lst[m.id]):''}</div><select id="ns${m.id}"><option value="">من غير خادم (وزّعه بعدين)</option>${(ps||[]).filter(p=>p.gender===m.gender).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><div class="a"><button class="b ok" onclick="nwGo('${m.id}',1)">✅ دخّله الافتقاد</button><button class="b g" onclick="nwGo('${m.id}',2)">⏳ بعد فترة</button><button class="b bad" onclick="nwGo('${m.id}',0)">⏸ مش هنفتقده</button></div></div>`,
@@ -793,7 +805,7 @@ async function saveRd(){const v=+$('rd').value;if(!(v>0))return toast('اكتب 
 let GR={n:10,sv:'',q:''};
 async function tGrid(){
   const adm=me.role==='admin';M('<div class="m">…</div>');
-  const[ms,at,fu,{data:ss0},{data:ps}]=await Promise.all([allR('members','id,name,name_en,gender,servant_id,status'),allR('attendance','session_id,member_id'),allR('followups','member_id,followup_date'),SB.from('sessions').select('id,session_date,is_open').lte('session_date',today()).order('session_date'),adm?SB.from('profiles').select('id,name').or('role.eq.servant,serves.eq.true'):Promise.resolve({data:[]})]);
+  const[ms,at,fu,{data:ss0},{data:ps}]=await Promise.all([allR('members','id,name,name_en,gender,servant_id,status'),allR('attendance','session_id,member_id'),allR('followups','member_id,followup_date'),SB.from('sessions').select('id,session_date,is_open').lte('session_date',today()).order('session_date'),adm?SB.from('profiles').select('id,name').or('role.eq.servant,serves.eq.true').eq('can_birthdays',false):Promise.resolve({data:[]})]);
   const has=new Set(at.map(a=>a.session_id)),ss=(ss0||[]).filter(s=>!adm||s.is_open||has.has(s.id));
   GR.d={ms,A:new Set(at.map(a=>a.session_id+a.member_id)),fu,ss,sv:Object.fromEntries((ps||[]).map(p=>[p.id,p.name])),adm};
   M(`<div class="c"><div class="r"><input placeholder="🔍 بحث بالاسم" value="${esc(GR.q)}" oninput="GR.q=this.value;drawGrid()"><select onchange="GR.n=+this.value;drawGrid()">${[[8,'آخر ٨'],[16,'آخر ١٦'],[0,'كل الاجتماعات']].map(o=>`<option value="${o[0]}" ${GR.n===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>${adm?`<select onchange="GR.sv=this.value;drawGrid()"><option value="">كل الخدام</option>${Object.entries(GR.d.sv).map(([k,v])=>`<option value="${k}" ${GR.sv===k?'selected':''}>${esc(v)}</option>`).join('')}</select>`:''}<div class="m">✅ حضر • 📞 اتفتقد بعد الغياب • ❌ محدش كلمه • اضغط على الاسم للسجل${GR.d.adm&&!me.viewer?' • أو على أي خانة لتعديل الحضور (أدمن)':''}</div><button class="b g" onclick="expG()">⬇️ تصدير الجدول Excel</button></div><div id="gt"></div>${adm?`<div class="c"><b>استيراد سجل الافتقاد القديم</b><div class="m">مرة واحدة: بيجيب علامات 📞 من شيت الإكسيل الأول عشان الجدول يبقى زي الإكسيل.</div><input id="ff" type="file" accept=".xlsx"><button class="b" onclick="impFu()">استيراد</button><div id="fp" class="m"></div></div>`:''}`);
