@@ -26,7 +26,7 @@ input,select,textarea{width:100%;padding:10px;margin:4px 0;border:1px solid var(
 .v{font-size:20px;line-height:1.9;margin:16px 0}.qr svg{width:240px;height:240px;background:#fff;padding:6px;border-radius:8px}
 main{padding-bottom:110px}
 .bn{position:fixed;bottom:0;left:0;right:0;z-index:7;display:flex;gap:0;overflow:visible;padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));background:var(--cd);border-top:1px solid var(--bd)}
-.bn button{flex:1;min-width:0;min-height:56px;padding:4px 2px;border:0;border-radius:10px;background:transparent;color:var(--mu);font-size:12px;line-height:1.4}.bn button i{display:block;font-style:normal;font-size:21px}.bn button.on{background:var(--pr);color:#fff}
+.bn button{flex:1;min-width:0;min-height:56px;padding:4px 2px;border:0;border-radius:10px;background:transparent;color:var(--mu);font-size:12px;line-height:1.4;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.bn button i{display:block;font-style:normal;font-size:21px}.bn button.on{background:var(--pr);color:#fff}
 .ov{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}.sh{background:var(--bg);width:100%;max-width:680px;max-height:80vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px))}
 .grd{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grd button{min-height:52px;border:1px solid var(--bd);border-radius:12px;background:var(--cd);color:var(--tx);font:inherit}.grd button.on{background:var(--pr);color:#fff}
 .big{display:flex;gap:6px;margin-top:8px}.big .b{flex:1;text-align:center;min-height:46px;display:flex;align-items:center;justify-content:center}
@@ -136,7 +136,7 @@ $('ins').onclick=async()=>{if(!IP)return;IP.prompt();await IP.userChoice;IP=null
 addEventListener('appinstalled',()=>{$('ins').style.display='none';toast('البرنامج اتثبّت ✅')});
 
 /* ===== سلة المحذوفات ===== */
-const TK={member:'👤 مخدوم',servant:'🙋 خادم',session:'📅 اجتماع',suggestion:'💡 رد اقتراح',note:'📝 ملاحظة',verse:'📖 آية'};
+const TK={member:'👤 مخدوم',servant:'🙋 خادم',session:'📅 اجتماع',suggestion:'💡 رد اقتراح',note:'📝 ملاحظة',gift:'🎁 هدية',verse:'📖 آية'};
 async function tTrash(){
   const{data,error}=await SB.rpc('trash_list');if(tab!=='trash')return;
   if(error)return M('<div class="w">حصل خطأ، اعمل refresh</div>');
@@ -207,6 +207,56 @@ async function vAdd(){const n=$('vn').value.trim(),p=$('vp').value.replace(/[٠-
 async function vPin(id){const k=prompt('الرقم السري الجديد (٦ على الأقل)');if(!k)return;const{error}=await SB.rpc('admin_reset_viewer_pin',{p_id:id,p_pin:k});toast(error?error.message:'اتغيّر')}
 async function vDel(id){if(!confirm('تحذف المشرف؟ هتقدر ترجّعه من «السلة».'))return;const{error}=await SB.rpc('admin_delete_viewer',{p_id:id});if(error)return toast(error.message);tViewers()}
 
+/* ===== أعياد الميلاد ===== */
+let BD=null,BV='now',BQ='',BE=null;
+const MN=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const money=n=>(+n).toLocaleString('en-US',{maximumFractionDigits:2})+' ج';
+function bdCalc(d,off){const now=new Date(),x=new Date(now.getFullYear(),now.getMonth()+off,1),m=x.getMonth()+1,y=x.getFullYear(),key=today().slice(0,7);
+  const list=d.members.filter(a=>a.m===m&&a.d).sort((a,b)=>a.d-b.d),mk=Object.fromEntries(d.marks.filter(k=>k.year===y).map(k=>[k.member_id,k]));
+  // ميزانية الشهر هي آخر رقم الأدمن حدده، والباقي مش بيترحّل
+  const b=d.budgets.filter(v=>v.month.slice(0,7)<=key).pop(),budget=b?+b.amount:0,spent=d.items.filter(i=>i.bought_on.slice(0,7)===key).reduce((t,i)=>t+i.qty*i.price,0);
+  return{list,mk,m,y,budget,spent}}
+async function tBd(){const{data,error}=await SB.rpc('bd_data');if(tab!=='bd')return;if(error)return M('<div class="w">حصل خطأ، اعمل refresh</div>');BD=data;bdDraw()}
+function bdDraw(){
+  const c=bdCalc(BD,0),left=c.budget-c.spent,adm=me.role==='admin',miss=BD.members.filter(m=>!m.d||!m.m).length;
+  const top=`<div class="c"><b>💰 ميزانية ${MN[new Date().getMonth()]}</b><div class="r"><span>الميزانية<br><b>${money(c.budget)}</b></span><span>المصروف<br><b>${money(c.spent)}</b></span><span>المتبقي<br><b style="color:${left<0?'var(--bad)':'var(--ok)'}">${money(left)}</b></span></div>${adm?`<div class="r"><input id="bg" type="number" inputmode="decimal" placeholder="حدد ميزانية الشهر"><button class="b" onclick="bdBudget()">حفظ</button></div>`:c.budget?'':'<div class="m">الأدمن لسه ما حددش ميزانية.</div>'}</div>`;
+  const reqs=adm&&BD.reqs.length?BD.reqs.map(r=>{const m=BD.members.find(x=>x.id===r.member_id)||{};return`<div class="c"><b>🎂 طلب تاريخ ميلاد: ${esc(m.name)}</b><div class="m">${m.d?`الحالي ${m.d}/${m.m} • `:''}الجديد ${r.day}/${r.month}${r.by?' • من '+esc(r.by):''}</div><div class="a"><button class="b ok" onclick="bdDec(${r.id},true)">موافقة</button><button class="b bad" onclick="bdDec(${r.id},false)">رفض</button></div></div>`}).join(''):'';
+  const tabs=[['now','الشهر ده'],['next','الشهر الجاي'],['miss',`من غير تاريخ (${miss})`],['all','كل الشباب'],['store','🎁 المخزن']].map(([k,n])=>`<button class="b ${BV===k?'':'g'}" onclick="BV='${k}';BQ='';BE=null;bdDraw()">${n}</button>`).join('');
+  M(`${top}${reqs}<div class="a" style="margin:8px 0">${tabs}</div>${BV==='store'?'<div id="bl"></div>':`<div class="stk"><input placeholder="🔍 اكتب الاسم أو الرقم" value="${esc(BQ)}" oninput="BQ=this.value;bdList()"></div><div id="bl"></div>`}`);
+  BV==='store'?bdStore():bdList()}
+function bdList(){
+  const off=BV==='next'?1:0,c=bdCalc(BD,off),q=nz(BQ),dg=BQ.replace(/\D/g,''),byLast=(a,b)=>String(b.last||'').localeCompare(String(a.last||''))||a.name.localeCompare(b.name,'ar');
+  let L=BV==='miss'?BD.members.filter(m=>!m.d||!m.m).sort(byLast):BV==='all'?[...BD.members].sort(byLast):c.list;
+  L=L.filter(m=>!q||nz(m.name).includes(q)||String(m.name_en||'').toLowerCase().includes(q)||(dg.length>=4&&String(m.phone||'').replace(/\D/g,'').includes(dg)));
+  const stock=BD.items.filter(i=>i.qty>i.used);
+  $('bl').innerHTML=`<div class="m">${L.length} شاب${BV==='miss'||BV==='all'?' • الأقرب حضورًا الأول':''}</div>`+(L.length?L.map(m=>{
+    const k=c.mk[m.id]||{},rq=BD.reqs.find(r=>r.member_id===m.id),it=BD.items.find(i=>i.id===k.gift_item_id),mon=BV==='now'||BV==='next';
+    const msg=`كل سنة وإنت بخير يا ${m.name.split(' ')[0]} 🎂🎉 ربنا يفرّح قلبك ويبارك سنتك الجديدة 🌿`;
+    return`<div class="c"><div class="r"><b>${esc(m.name)}</b>${m.d?`<span class="p" style="background:var(--pr)">${m.d}/${m.m}</span>`:''}</div><div class="m">${m.last?'آخر حضور '+dd(m.last):'لسه ما حضرش'}${rq?` • ⏳ ${rq.day}/${rq.month} مستني موافقة`:''}</div>
+    ${m.phone?`<div class="big"><a class="b" href="tel:${esc(m.phone)}">📞 اتصال</a><a class="b ok" target="_blank" rel="noopener" href="https://wa.me/${wa(m.phone)}${mon?'?text='+encodeURIComponent(msg):''}">واتساب</a></div>`:''}
+    ${mon?`<div class="a"><button class="b ${k.greeted?'ok':'g'}" onclick="bdGreet('${m.id}',${c.y},${!k.greeted})">${k.greeted?'✓ اتهنّى':'علّم إنه اتهنّى'}</button>${it?`<button class="b ok" onclick="bdGift('${m.id}',${c.y},null)">🎁 استلم: ${esc(it.name)} ✕</button>`:''}</div>${it?'':stock.length?`<select onchange="if(this.value)bdGift('${m.id}',${c.y},+this.value)"><option value="">🎁 سلّمته هدية؟ اختارها</option>${stock.map(i=>`<option value="${i.id}">${esc(i.name)} (فاضل ${i.qty-i.used})</option>`).join('')}</select>`:'<div class="m">🎁 مفيش هدايا في المخزن</div>'}`:''}
+    ${BE===m.id||BV==='miss'?`<div class="r"><select id="dy${m.id}"><option value="">يوم</option>${Array.from({length:31},(_,i)=>`<option ${m.d===i+1?'selected':''}>${i+1}</option>`).join('')}</select><select id="mo${m.id}"><option value="">شهر</option>${MN.map((n,i)=>`<option value="${i+1}" ${m.m===i+1?'selected':''}>${n}</option>`).join('')}</select><button class="b ok" onclick="bdDate('${m.id}')">${me.role==='admin'?'حفظ':'ابعت'}</button></div>`:`<div class="a"><button class="b g" onclick="BE='${m.id}';bdList()">✏️ ${m.d?'تعديل':'إضافة'} تاريخ الميلاد</button></div>`}</div>`}).join(''):'<div class="c m">مفيش حد.</div>')}
+let BI=null;
+function bdStore(){
+  const e=BI&&BD.items.find(i=>i.id===BI);
+  $('bl').innerHTML=`<div class="c"><b>${e?'تعديل هدية':'➕ هدية جديدة'}</b><input id="in" placeholder="اسم الحاجة" value="${esc(e?e.name:'')}"><div class="r"><input id="iq" type="number" inputmode="numeric" min="1" placeholder="العدد" value="${e?e.qty:''}" oninput="bdTot()"><input id="ip" type="number" inputmode="decimal" min="0" placeholder="سعر القطعة" value="${e?e.price:''}" oninput="bdTot()"></div><div class="m">تاريخ الشرا</div><input id="idt" type="date" value="${e?e.bought_on:today()}"><div>الإجمالي: <b id="itt">${money(e?e.qty*e.price:0)}</b></div><button class="b ok" onclick="bdSave()">${e?'حفظ التعديل':'إضافة للمخزن'}</button>${e?' <button class="b g" onclick="BI=null;bdStore()">إلغاء</button>':''}</div>
+  ${BD.items.map(i=>`<div class="c"><div class="r"><b>${esc(i.name)}</b><b>${money(i.qty*i.price)}</b></div><div class="m">${i.qty} × ${money(i.price)} • اتسلّم ${i.used} • فاضل ${i.qty-i.used} • ${new Date(i.bought_on+'T00:00:00').toLocaleDateString('ar-EG')}</div><div class="a"><button class="b g" onclick="BI=${i.id};bdStore();scrollTo(0,0)">✏️ تعديل</button><button class="b bad" onclick="bdDel(${i.id})">حذف</button></div></div>`).join('')||'<div class="c m">المخزن فاضي.</div>'}`}
+function bdTot(){$('itt').textContent=money((+$('iq').value||0)*(+$('ip').value||0))}
+async function bdRun(fn,args,ok){const{data,error}=await SB.rpc(fn,args);if(error){toast(error.message);return false}
+  const E={bad_data:'اكتب الاسم والعدد والسعر صح',below_used:'العدد أقل من اللي اتسلّم فعلًا',bad_date:'اختار يوم وشهر صح',empty:'الهدية دي خلصت',already:'استلم هدية قبل كده',gone:'اتغيّر، اعمل refresh'};
+  if(E[data]){toast(E[data]);await tBd();return false}ALC=null;if(ok)toast(ok);await tBd();return data||true}
+async function bdSave(){const q=+$('iq').value,pr=$('ip').value;if(!$('in').value.trim()||!Number.isInteger(q)||q<1||pr===''||+pr<0)return toast('اكتب الاسم والعدد والسعر صح');
+  const id=BI;BI=null;await bdRun('bd_item_save',{p_id:id,p_name:$('in').value,p_qty:q,p_price:+pr,p_date:$('idt').value||today()},'اتحفظ')}
+async function bdDel(id){if(confirm('تحذف الهدية؟ هتروح «السلة».'))await bdRun('bd_item_delete',{p_id:id},'اتحذفت')}
+const bdGreet=(m,y,on)=>bdRun('bd_greet',{p_member:m,p_year:y,p_on:on});
+const bdGift=(m,y,i)=>bdRun('bd_gift',{p_member:m,p_year:y,p_item:i},i?'اتسجلت 🎁':'اتلغى التسليم');
+async function bdDate(id){const d=+$('dy'+id).value,m=+$('mo'+id).value;if(!d||!m)return toast('اختار اليوم والشهر');BE=null;
+  const{data,error}=await SB.rpc('bd_date_request',{p_member:id,p_day:d,p_month:m});if(error)return toast(error.message);
+  toast(data==='applied'?'اتحفظ':data==='requested'?'اتبعت للأدمن':'اختار تاريخ صح');ALC=null;tBd()}
+const bdDec=(id,ok)=>bdRun('bd_req_decide',{p_id:id,p_ok:ok},ok?'اتوافق':'اترفض');
+async function bdBudget(){const v=$('bg').value;if(v===''||+v<0)return toast('اكتب المبلغ');await bdRun('bd_set_budget',{p_month:today(),p_amount:+v},'الميزانية اتحفظت')}
+async function setBd(id){const{error}=await SB.from('profiles').update({can_birthdays:$('pb'+id).checked}).eq('id',id);error?toast(error.message):toast('تم تحديث الصلاحية (تظهر للخادم لما يعمل refresh)')}
+
 async function init(){
   const c=new URLSearchParams(location.search).get('c');
   if(c)return vCheck(c);
@@ -225,15 +275,16 @@ function shell(){
   if(me.viewer)return vShell();
   const tabs=me.role==='admin'?[['alerts','التنبيهات<b id="bd"></b>'],['sess','الاجتماع'],['att','الحضور'],['grid','الجدول'],['stats','تحليل'],['mem','الشباب'],['dist','التوزيع'],['off','مش هنفتقدهم']].concat(canRev()?[['req','الطلبات']]:[],me.can_manage_servants||me.can_manage_admins?[['srv','الفريق']]:[],[['log','النشاط'],['ver','الآيات']]):[['today','النهارده'],['alerts','التنبيهات<b id="bd"></b>'],['att','الحضور'],['grid','الجدول'],['mine','شبابي']];
   if(me.role==='admin'||me.can_suggestions||me.can_edit_suggestions)tabs.push(['sug','اقتراحات']);
+  if(me.role==='admin'||me.can_birthdays)tabs.push(['bd','🎂 أعياد الميلاد']);
   if(me.role==='admin')tabs.push(['trash','🗑️ السلة']);
   if(me.role==='admin'&&(me.is_owner||me.can_manage_admins))tabs.push(['viewers','👁️ المشرفين']);
   if(me.role==='admin'&&me.serves)tabs.unshift(['today','النهارده']);
   const main=me.role!=='admin'?['today','att','mine','alerts']:me.serves?['today','att','alerts','mem']:['alerts','att','mem','sess'];
   const IC={today:'🏠',att:'✅',mine:'👥',mem:'👥',alerts:'🔔',sess:'📅'},name=k=>(tabs.find(t=>t[0]===k)||[])[1],rest=tabs.filter(t=>!main.includes(t[0]));
   MORE=rest;
-  $('app').innerHTML=`<header>${logo}<b>${esc(me.name)}</b><button class="b g" onclick="tour(0)" aria-label="شرح">؟</button><button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><main id="mn"><div class="sp"></div></main><nav class="bn">${main.filter(name).map(k=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><i>${IC[k]}</i>${name(k)}</button>`).join('')}<button class="${main.includes(tab)?'':'on'}" onclick="more()"><i>☰</i>${main.includes(tab)?'المزيد':(name(tab)||'المزيد')}</button></nav><div id="ovl"></div>`;
+  $('app').innerHTML=`<header>${logo}<b>${esc(me.name)}</b><button class="b g" onclick="tour(0)" aria-label="شرح">؟</button><button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><main id="mn"><div class="sp"></div></main><nav class="bn">${main.filter(name).map(k=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><i>${IC[k]}</i>${name(k)}</button>`).join('')}<button class="${main.includes(tab)?'':'on'}" onclick="more()"><i>☰</i>${main.includes(tab)?'المزيد':tab==='bd'?'الميلاد':(name(tab)||'المزيد').replace(/^[^\u0600-\u06FF]+/,'')}</button></nav><div id="ovl"></div>`;
   if(me.role==='servant'&&!seen())tour(0);
-  ({alerts:tAlerts,sess:tSess,stats:tStats,mem:tMem,dist:tDist,off:tOff,req:tReq,srv:tSrv,ver:tVer,log:tLog,today:tToday,att:tAtt,grid:tGrid,mine:tMine,sug:tSug,trash:tTrash,viewers:tViewers})[tab]();buildAlerts().then(D=>{const e=$('bd');if(e)e.textContent=D.length||''}).catch(()=>{})
+  ({alerts:tAlerts,sess:tSess,stats:tStats,mem:tMem,dist:tDist,off:tOff,req:tReq,srv:tSrv,ver:tVer,log:tLog,today:tToday,att:tAtt,grid:tGrid,mine:tMine,sug:tSug,trash:tTrash,viewers:tViewers,bd:tBd})[tab]();buildAlerts().then(D=>{const e=$('bd');if(e)e.textContent=D.length||''}).catch(()=>{})
 }
 function go(t){tab=t;openId=null;shell();scrollTo(0,0)}
 let MORE=[];
@@ -576,7 +627,7 @@ async function tSrv(){
   const card=p=>{const ad=p.role==='admin',can=!p.is_owner&&p.id!==me.id&&(ad?me.can_manage_admins:me.can_manage_servants),pm=[p.can_manage_servants?'يضيف خدام':'',p.can_manage_admins?'يضيف أدمن':'',(p.can_review_requests||p.is_owner)?'يراجع الطلبات':'',(p.can_delete_servants||p.is_owner)?'يحذف خدام':''].filter(Boolean).join(' • ');
     return`<div class="c"><div class="r"><div><b>${esc(p.name)}</b> <span class="m">${ad?(p.is_owner?'المسؤول الأول':'أدمن'):G(p.gender)}${p.phone?' • '+esc(p.phone):''}${p.active?'':' • موقوف'}</span>${ad?`<div class="m">${pm||'بدون صلاحيات إضافة'}</div>`:''}</div>${can?`<button class="b ${p.active?'g':'ok'}" onclick="actSrv('${p.id}',${!p.active})">${p.active?'إيقاف':'تفعيل'}</button>`:''}</div>
     ${svLine(p)}${can?`<div class="r"><input id="rp${p.id}" placeholder="رقم سري جديد"><button class="b" onclick="rstPin('${p.id}')">تغيير</button></div>`:''}
-    ${can&&!ad?`<div><label class="m"><input type="checkbox" style="width:auto" id="pe${p.id}" ${p.can_edit_members?'checked':''} onchange="setEdit('${p.id}')"> يعدّل بيانات شبابه مباشرة</label></div><div><label class="m"><input type="checkbox" style="width:auto" id="pg${p.id}" ${p.can_suggestions?'checked':''} onchange="setSug('${p.id}')"> يشوف الاقتراحات ويفتح اللينك</label></div><div><label class="m"><input type="checkbox" style="width:auto" id="pf${p.id}" ${p.can_edit_suggestions?'checked':''} onchange="setEditSug('${p.id}')"> يعدّل أسئلة الاقتراحات</label></div>`:''}
+    ${can&&!ad?`<div><label class="m"><input type="checkbox" style="width:auto" id="pe${p.id}" ${p.can_edit_members?'checked':''} onchange="setEdit('${p.id}')"> يعدّل بيانات شبابه مباشرة</label></div><div><label class="m"><input type="checkbox" style="width:auto" id="pg${p.id}" ${p.can_suggestions?'checked':''} onchange="setSug('${p.id}')"> يشوف الاقتراحات ويفتح اللينك</label></div><div><label class="m"><input type="checkbox" style="width:auto" id="pf${p.id}" ${p.can_edit_suggestions?'checked':''} onchange="setEditSug('${p.id}')"> يعدّل أسئلة الاقتراحات</label></div><div><label class="m"><input type="checkbox" style="width:auto" id="pb${p.id}" ${p.can_birthdays?'checked':''} onchange="setBd('${p.id}')"> 🎂 مسؤول أعياد الميلاد</label></div>`:''}
     ${can&&!ad&&(me.is_owner||me.can_delete_servants)?`<button class="b bad" onclick="delSrv('${p.id}')">🗑 حذف الخادم</button>`:''}${can&&ad?`<div class="a"><label class="m"><input type="checkbox" style="width:auto" id="ps${p.id}" ${p.can_manage_servants?'checked':''} onchange="setPerm('${p.id}')"> يضيف خدام</label> <label class="m"><input type="checkbox" style="width:auto" id="pa${p.id}" ${p.can_manage_admins?'checked':''} onchange="setPerm('${p.id}')"> يضيف أدمن</label> <label class="m"><input type="checkbox" style="width:auto" id="pr${p.id}" ${p.can_review_requests||p.is_owner?'checked':''} ${p.is_owner?'disabled':''} onchange="setRev('${p.id}')"> يراجع الطلبات</label> <label class="m"><input type="checkbox" style="width:auto" id="pd${p.id}" ${p.can_delete_servants||p.is_owner?'checked':''} ${p.is_owner?'disabled':''} onchange="setDelP('${p.id}')"> يحذف خدام</label></div>`:''}${can&&!ad?`<div class="a"><label class="m"><input type="checkbox" style="width:auto" id="pe${p.id}" ${p.can_edit_members?'checked':''} onchange="setEdit('${p.id}')"> يعدّل بيانات شبابه مباشرة</label></div>`:''}</div>`};
   M(`${regCard}${me.can_manage_servants?`<div class="c"><b>إضافة خادم</b><input id="sn" placeholder="الاسم"><input id="sp" type="tel" placeholder="رقم الموبايل"><select id="sgn"><option value="male">خادم (ولد)</option><option value="female">خادمة (بنت)</option></select><input id="spin" placeholder="الرقم السري (٤ أرقام أو أكتر)"><label class="m"><input type="checkbox" id="sce" style="width:auto"> يعدّل بيانات شبابه مباشرة (من غير موافقة، والأدمن بيراجع بعدين)</label><br><button class="b ok" onclick="addSrv()">إضافة خادم</button></div>`:''}${me.can_manage_admins?`<div class="c"><b>إضافة أدمن</b><input id="an" placeholder="الاسم"><input id="ap" type="tel" placeholder="رقم الموبايل (بيدخل بيه)"><input id="apw" type="password" placeholder="الباسورد (٦ على الأقل)"><label class="m"><input type="checkbox" id="acs" style="width:auto"> يقدر يضيف خدام</label><br><label class="m"><input type="checkbox" id="aca" style="width:auto"> يقدر يضيف أدمن</label><br><label class="m"><input type="checkbox" id="acr" style="width:auto" checked> يراجع الطلبات (يوافق ويرفض)</label><br><label class="m"><input type="checkbox" id="acd" style="width:auto"> يحذف خدام</label><br><button class="b ok" onclick="addAdm()">إضافة أدمن</button></div>`:''}<div class="m">الأدمن</div>${A.map(card).join('')}<div class="m" style="margin-top:8px">الخدام</div>${S.map(card).join('')}`)}
 async function addSrv(){const{data:id,error}=await SB.rpc('admin_create_servant',{p_phone:$('sp').value,p_name:$('sn').value.trim(),p_gender:$('sgn').value,p_pin:$('spin').value});if(error)return toast(error.message);if($('sce').checked&&id)await SB.from('profiles').update({can_edit_members:true}).eq('id',id);toast('تمت الإضافة');tSrv()}
@@ -608,6 +659,10 @@ async function buildAlerts(force){
   const[ms,at,fu,{data:ss},{data:ps},rq]=await Promise.all([allR('members','*'),allR('attendance','session_id,member_id'),allR('followups','member_id,servant_id,followup_date,reason,note,created_at'),SB.from('sessions').select('*').lte('session_date',today()).eq('is_open',false).order('session_date'),adm?SB.from('profiles').select('id,name').or('role.eq.servant,serves.eq.true'):Promise.resolve({data:[]}),adm?SB.from('change_requests').select('*',{count:'exact',head:true}).eq('status','pending'):SB.from('change_requests').select('kind,status,payload').eq('requested_by',me.id).neq('status','pending').gte('decided_at',new Date(Date.now()-7*864e5).toISOString())]);
   const A=new Set(at.map(a=>a.session_id+a.member_id)),sv={},mn={};(ps||[]).forEach(p=>sv[p.id]=p.name);ms.forEach(m=>mn[m.id]=m);
   const act=ms.filter(m=>fup(m)),mi=mk(ss,A),R=act.map(m=>({m,n:mi(m)})),last=ss[ss.length-1],since=last?last.session_date:'',D=[],add=(i,t,b,g)=>D.push({i,t,b,g}),ln=x=>`<div class="m">${x}</div>`,nm=m=>esc(m.name)+(adm&&m.servant_id?` <span class="m">(${esc(sv[m.servant_id]||'')})</span>`:'');
+  if(me.role==='admin'||me.can_birthdays){const{data:bd}=await SB.rpc('bd_data');if(bd){const c=bdCalc(bd,0),td=c.list.filter(m=>m.d===new Date().getDate()&&!(c.mk[m.id]||{}).greeted);
+    if(td.length)add('🎂',`عيد ميلاد النهارده: ${td.map(m=>esc(m.name)).join('، ')}`,'','bd');
+    if(c.budget&&c.spent>=c.budget*.8)add('💰',c.spent>c.budget?'ميزانية أعياد الميلاد اتعدّت':'ميزانية أعياد الميلاد قربت تخلص',`${c.spent} من ${c.budget} جنيه`,'bd');
+    if(me.role==='admin'&&bd.reqs.length)add('🎂',`${bd.reqs.length} تاريخ ميلاد مستني موافقتك`,'','bd')}}
   if(canRev()){const{count:pp}=await SB.from('profile_requests').select('*',{count:'exact',head:true}).eq('status','pending');if(pp)add('👤',`${pp} طلب تعديل بيانات من الفريق`,'','req')}
   if(adm){const pc=rq.count||0;if(pc)add('📬',`${pc} طلب منتظر موافقتك (تعديل أو إعفاء)`,'','req');const{count:rv}=await SB.from('activity_log').select('*',{count:'exact',head:true}).eq('reviewed',false);if(rv)add('✏️',`${rv} تعديل من الخدام محتاج مراجعتك`,'','log');const dueL=ms.filter(m=>m.status==='paused'&&m.paused_until&&m.paused_until<=today()),soonL=ms.filter(m=>m.status==='paused'&&m.paused_until&&m.paused_until>today()&&m.paused_until<=addDays(7)).sort((a,b)=>a.paused_until.localeCompare(b.paused_until)),rl=m=>`<div class="r"><span>${esc(m.name)}${m.status_reason?` <span class="m">— ${esc(m.status_reason)}</span>`:''}</span><span class="m">${dd(m.paused_until)}</span></div>`;
   if(dueL.length)D.unshift({i:'⌛',t:`${dueL.length} خلصت مدة عدم افتقادهم — نفتقدهم ولا نمدد؟`,b:dueL.map(rl).join('')+ln('اتحطوا هنا بدل ما يرجعوا لوحدهم. قرر من «مش هنفتقدهم» ← «خلاص نفتقدهم؟»'),g:'off'});
