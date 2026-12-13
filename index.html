@@ -218,7 +218,10 @@ function bdCalc(d,off){const now=new Date(),x=new Date(now.getFullYear(),now.get
   const b=d.budgets.filter(v=>v.month.slice(0,7)<=key).pop(),budget=b?+b.amount:0,spent=d.items.filter(i=>i.bought_on.slice(0,7)===key).reduce((t,i)=>t+i.qty*i.price,0);
   return{list,mk,m,y,budget,spent}}
 const bdOnly=()=>me.role==='servant'&&me.can_birthdays;
-function bdShell(){tab='bd';$('app').innerHTML=`<header>${logo}<b>${esc(me.name)}</b><button class="b g" onclick="shell()" aria-label="أعياد الميلاد">🎂</button><button class="b g" onclick="tour(0)" aria-label="شرح">؟</button><button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><main id="mn"><div class="sp"></div></main><div id="ovl"></div>`;tBd();if(!seen())tour(0)}
+function bdShell(){tab='bd';$('app').innerHTML=`<header>${logo}<b>${esc(me.name)}</b><button class="b g" onclick="tour(0)" aria-label="شرح">؟</button><button class="b g" onclick="vPw()">🔑</button><button class="b g" onclick="logout()">خروج</button></header><main id="mn"><div class="sp"></div></main><nav class="bn" id="bdn"></nav><div id="ovl"></div>`;bdNav();tBd();if(!seen())tour(0)}
+const BDT=[['now','🎂','الشهر ده'],['next','🗓️','الشهر الجاي'],['miss','❓','من غير تاريخ'],['all','👥','كل الشباب'],['store','🎁','المخزن']];
+function bdGo(k){BV=k;BQ='';BE=null;if(BD)bdDraw();else bdNav();scrollTo(0,0)}
+function bdNav(){const n=$('bdn');if(n)n.innerHTML=BDT.map(([k,i,t])=>`<button class="${BV===k?'on':''}" onclick="bdGo('${k}')"><i>${i}</i>${t}</button>`).join('')}
 async function tBd(){const{data,error}=await SB.rpc('bd_data');if(tab!=='bd')return;if(error)return M('<div class="w">حصل خطأ، اعمل refresh</div>');BD=data;bdDraw()}
 function bdDraw(){
   const c=bdCalc(BD,0),left=c.budget-c.spent,adm=me.role==='admin',miss=BD.members.filter(m=>!m.d||!m.m).length;
@@ -226,8 +229,8 @@ function bdDraw(){
   const reqs=adm&&BD.reqs.length?BD.reqs.map(r=>{const m=BD.members.find(x=>x.id===r.member_id)||{};return`<div class="c"><b>🎂 طلب تاريخ ميلاد: ${esc(m.name)}</b><div class="m">${m.d?`الحالي ${m.d}/${m.m} • `:''}الجديد ${r.day}/${r.month}${r.by?' • من '+esc(r.by):''}</div><div class="a"><button class="b ok" onclick="bdDec(${r.id},true)">موافقة</button><button class="b bad" onclick="bdDec(${r.id},false)">رفض</button></div></div>`}).join(''):'';
   const tabs=[['now','الشهر ده'],['next','الشهر الجاي'],['miss',`من غير تاريخ (${miss})`],['all','كل الشباب'],['store','🎁 المخزن']].map(([k,n])=>`<button class="b ${BV===k?'':'g'}" onclick="BV='${k}';BQ='';BE=null;bdDraw()">${n}</button>`).join('');
   const td=bdCalc(BD,0).list.filter(m=>m.d===new Date().getDate());
-  M(`${td.length?`<div class="w">🎉 عيد ميلاد النهارده: ${td.map(m=>esc(m.name)).join('، ')}</div>`:''}${top}${reqs}<div class="a" style="margin:8px 0">${tabs}</div>${BV==='store'?'<div id="bl"></div>':`<div class="stk"><input placeholder="🔍 اكتب الاسم أو الرقم" value="${esc(BQ)}" oninput="BQ=this.value;bdList()"></div><div id="bl"></div>`}`);
-  BV==='store'?bdStore():bdList()}
+  M(`${td.length?`<div class="w">🎉 عيد ميلاد النهارده: ${td.map(m=>esc(m.name)).join('، ')}</div>`:''}${top}${reqs}${bdOnly()?'':`<div class="a" style="margin:8px 0">${tabs}</div>`}${BV==='store'?'<div id="bl"></div>':`<div class="stk"><input placeholder="🔍 اكتب الاسم أو الرقم" value="${esc(BQ)}" oninput="BQ=this.value;bdList()"></div><div id="bl"></div>`}`);
+  bdNav();BV==='store'?bdStore():bdList()}
 function bdList(){
   const off=BV==='next'?1:0,c=bdCalc(BD,off),q=nz(BQ),dg=BQ.replace(/\D/g,''),byLast=(a,b)=>String(b.last||'').localeCompare(String(a.last||''))||a.name.localeCompare(b.name,'ar');
   let L=BV==='miss'?BD.members.filter(m=>!m.d||!m.m).sort(byLast):BV==='all'?[...BD.members].sort(byLast):c.list;
@@ -236,7 +239,7 @@ function bdList(){
   $('bl').innerHTML=`<div class="m">${L.length} شاب${BV==='miss'||BV==='all'?' • الأقرب حضورًا الأول':''}</div>`+(L.length?L.map(m=>{
     const k=c.mk[m.id]||{},rq=BD.reqs.find(r=>r.member_id===m.id),it=BD.items.find(i=>i.id===k.gift_item_id),mon=BV==='now'||BV==='next';
     const msg=`كل سنة وإنت بخير يا ${m.name.split(' ')[0]} 🎂🎉 ربنا يفرّح قلبك ويبارك سنتك الجديدة 🌿`;
-    return`<div class="c"><div class="r"><b>${esc(m.name)}</b>${m.d?`<span class="p" style="background:var(--pr)">${m.d}/${m.m}</span>`:''}</div><div class="m">${m.last?'آخر حضور '+dd(m.last):'لسه ما حضرش'}${rq?` • ⏳ ${rq.day}/${rq.month} مستني موافقة`:''}</div>
+    return`<div class="c"><b>${esc(m.name)}</b><div style="margin:6px 0;font-size:17px">🎂 تاريخ الميلاد: ${m.d&&m.m?`<b>${new Date(c.y,m.m-1,m.d).toLocaleDateString('ar-EG',{weekday:'long'})} ${m.d} ${MN[m.m-1]}</b> <span class="m">(${m.d}/${m.m})</span>`:'<b style="color:var(--bad)">مش متسجل</b>'}</div><div class="m">${m.last?'آخر حضور '+dd(m.last):'لسه ما حضرش'}${rq?` • ⏳ ${rq.day}/${rq.month} مستني موافقة`:''}</div>
     ${m.phone?`<div class="big"><a class="b" href="tel:${esc(m.phone)}">📞 اتصال</a><a class="b ok" target="_blank" rel="noopener" href="https://wa.me/${wa(m.phone)}${mon?'?text='+encodeURIComponent(msg):''}">واتساب</a></div>`:''}
     ${mon?`<div class="a"><button class="b ${k.greeted?'ok':'g'}" onclick="bdGreet('${m.id}',${c.y},${!k.greeted})">${k.greeted?'✓ اتهنّى':'علّم إنه اتهنّى'}</button>${it?`<button class="b ok" onclick="bdGift('${m.id}',${c.y},null)">🎁 استلم: ${esc(it.name)} ✕</button>`:''}</div>${it?'':stock.length?`<select onchange="if(this.value)bdGift('${m.id}',${c.y},+this.value)"><option value="">🎁 سلّمته هدية؟ اختارها</option>${stock.map(i=>`<option value="${i.id}">${esc(i.name)} (فاضل ${i.qty-i.used})</option>`).join('')}</select>`:'<div class="m">🎁 مفيش هدايا في المخزن</div>'}`:''}
     ${BE===m.id||BV==='miss'?`<div class="r"><select id="dy${m.id}"><option value="">يوم</option>${Array.from({length:31},(_,i)=>`<option ${m.d===i+1?'selected':''}>${i+1}</option>`).join('')}</select><select id="mo${m.id}"><option value="">شهر</option>${MN.map((n,i)=>`<option value="${i+1}" ${m.m===i+1?'selected':''}>${n}</option>`).join('')}</select><button class="b ok" onclick="bdDate('${m.id}')">${me.role==='admin'?'حفظ':'ابعت'}</button></div>`:`<div class="a"><button class="b g" onclick="BE='${m.id}';bdList()">✏️ ${m.d?'تعديل':'إضافة'} تاريخ الميلاد</button></div>`}</div>`}).join(''):'<div class="c m">مفيش حد.</div>')}
