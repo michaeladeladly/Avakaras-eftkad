@@ -158,7 +158,7 @@ function vShell(){
   const F={mem:tMem,grid:tGrid,srv:tSrv,dist:vDist,stats:tStats,sug:tSug}[tab];F?F():vDraw();
 }
 // المشرف بيشوف نفس شاشات الأدمن، وبنشيل منها أي زرار أو خانة بتعدّل (والداتا بيز كمان بترفض أي تعديل)
-const VOK=/^(go\(|hist\(|svDet\(|tSrv\(\)|shell\(\)|tGrid\(\)|tStats\(\))/,VIN=/^(MS\.(q|g|st|sv)=|GR\.(q|n|sv)=|vFl\()/;
+const VOK=/^(go\(|hist\(|svDet\(|tSrv\(\)|shell\(\)|tGrid\(\)|tStats\(\))/,VIN=/^(MS\.(q|g|st|sv)=|GR\.(q|n|sv|st)=|vFl\()/;
 function scrub(){
   const mn=$('mn');if(!me||!me.viewer||!mn)return;
   mn.querySelectorAll('#ff').forEach(e=>(e.closest('.c')||e).remove());
@@ -822,13 +822,19 @@ async function saveRd(){const v=+$('rd').value;if(!(v>0))return toast('اكتب 
 (function(){try{const l=document.createElement('link');l.rel='apple-touch-icon';l.href=LOGO;document.head.appendChild(l)}catch(e){}})();
 
 /* ===== attendance grid (like the Excel sheet) ===== */
-let GR={n:10,sv:'',q:''};
+let GR={n:10,sv:'',q:'',st:'act',sc:'mine'};
 async function tGrid(){
   const adm=me.role==='admin';M('<div class="m">…</div>');
-  const[ms,at,fu,{data:ss0},{data:ps}]=await Promise.all([allR('members','id,name,name_en,gender,servant_id,status'),allR('attendance','session_id,member_id'),allR('followups','member_id,followup_date'),SB.from('sessions').select('id,session_date,is_open').lte('session_date',today()).order('session_date'),adm?SB.from('profiles').select('id,name').or('role.eq.servant,serves.eq.true').eq('can_birthdays',false):Promise.resolve({data:[]})]);
+  let ms,at,fu,ps,all=false;
+  const sess=SB.from('sessions').select('id,session_date,is_open').lte('session_date',today()).order('session_date');
+  if(adm){[ms,at,fu,{data:ps}]=await Promise.all([allR('members','id,name,name_en,gender,servant_id,status'),allR('attendance','session_id,member_id'),allR('followups','member_id,followup_date'),SB.from('profiles').select('id,name').or('role.eq.servant,serves.eq.true').eq('can_birthdays',false)]);all=true}
+  else{const{data:g,error}=await SB.rpc('grid_data');
+    if(!error&&g){ms=g.ms;at=g.at;fu=g.fu;ps=Object.entries(g.sv).map(([id,name])=>({id,name}));all=true}
+    else{[ms,at,fu]=await Promise.all([allR('members','id,name,name_en,gender,servant_id,status'),allR('attendance','session_id,member_id'),allR('followups','member_id,followup_date')]);ps=[]}}
+  const{data:ss0}=await sess;
   const has=new Set(at.map(a=>a.session_id)),ss=(ss0||[]).filter(s=>!adm||s.is_open||has.has(s.id));
-  GR.d={ms,A:new Set(at.map(a=>a.session_id+a.member_id)),fu,ss,sv:Object.fromEntries((ps||[]).map(p=>[p.id,p.name])),adm};
-  M(`<div class="c"><div class="r"><input placeholder="🔍 بحث بالاسم" value="${esc(GR.q)}" oninput="GR.q=this.value;drawGrid()"><select onchange="GR.n=+this.value;drawGrid()">${[[8,'آخر ٨'],[16,'آخر ١٦'],[0,'كل الاجتماعات']].map(o=>`<option value="${o[0]}" ${GR.n===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>${adm?`<select onchange="GR.sv=this.value;drawGrid()"><option value="">كل الخدام</option>${Object.entries(GR.d.sv).map(([k,v])=>`<option value="${k}" ${GR.sv===k?'selected':''}>${esc(v)}</option>`).join('')}</select>`:''}<div class="m">✅ حضر • 📞 اتفتقد بعد الغياب • ❌ محدش كلمه • اضغط على الاسم للسجل${GR.d.adm&&!me.viewer?' • أو على أي خانة لتعديل الحضور (أدمن)':''}</div><button class="b g" onclick="expG()">⬇️ تصدير الجدول Excel</button></div><div id="gt"></div>${adm?`<div class="c"><b>استيراد سجل الافتقاد القديم</b><div class="m">مرة واحدة: بيجيب علامات 📞 من شيت الإكسيل الأول عشان الجدول يبقى زي الإكسيل.</div><input id="ff" type="file" accept=".xlsx"><button class="b" onclick="impFu()">استيراد</button><div id="fp" class="m"></div></div>`:''}`);
+  GR.d={ms,A:new Set(at.map(a=>a.session_id+a.member_id)),fu,ss,sv:Object.fromEntries((ps||[]).map(p=>[p.id,p.name])),adm,all};
+  M(`<div class="c"><div class="r"><input placeholder="🔍 بحث بالاسم" value="${esc(GR.q)}" oninput="GR.q=this.value;drawGrid()"><select onchange="GR.n=+this.value;drawGrid()">${[[8,'آخر ٨'],[16,'آخر ١٦'],[0,'كل الاجتماعات']].map(o=>`<option value="${o[0]}" ${GR.n===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>${GR.d.all&&!adm?`<div class="a" style="margin:6px 0"><button class="b ${GR.sc==='mine'?'':'g'}" onclick="GR.sc='mine';GR.sv='';tGrid()">👥 شبابي</button><button class="b ${GR.sc==='all'?'':'g'}" onclick="GR.sc='all';tGrid()">🌍 كل الشباب</button></div>`:''}<div class="r">${adm||GR.sc==='all'&&GR.d.all?`<select onchange="GR.sv=this.value;drawGrid()"><option value="">كل الخدام</option>${Object.entries(GR.d.sv).sort((a,b)=>a[1].localeCompare(b[1],'ar')).map(([k,v])=>`<option value="${k}" ${GR.sv===k?'selected':''}>${esc(v)}</option>`).join('')}</select>`:''}<select onchange="GR.st=this.value;drawGrid()">${[['act','بنفتقدهم'],['off','مش بنفتقدهم'],['all','الجميع']].map(o=>`<option value="${o[0]}" ${GR.st===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div><div class="m">✅ حضر • 📞 اتفتقد بعد الغياب • ❌ محدش كلمه • اضغط على الاسم للسجل${GR.d.adm&&!me.viewer?' • أو على أي خانة لتعديل الحضور (أدمن)':''}</div><button class="b g" onclick="expG()">⬇️ تصدير الجدول Excel</button></div><div id="gt"></div>${adm?`<div class="c"><b>استيراد سجل الافتقاد القديم</b><div class="m">مرة واحدة: بيجيب علامات 📞 من شيت الإكسيل الأول عشان الجدول يبقى زي الإكسيل.</div><input id="ff" type="file" accept=".xlsx"><button class="b" onclick="impFu()">استيراد</button><div id="fp" class="m"></div></div>`:''}`);
   drawGrid()}
 async function gtog(mid,sid){const k=sid+mid,had=GR.d.A.has(k),m=GR.d.ms.find(x=>x.id===mid),sn=GR.d.ss.find(x=>x.id===sid);
   if(!confirm((had?'شيل حضور ':'سجّل حضور ')+m.name+' يوم '+dd(sn.session_date)+'؟'))return;
@@ -836,12 +842,13 @@ async function gtog(mid,sid){const k=sid+mid,had=GR.d.A.has(k),m=GR.d.ms.find(x=
   if(error)return toast(error.message);had?GR.d.A.delete(k):GR.d.A.add(k);ALC=null;toast('تم');drawGrid()}
 function drawGrid(){
   const{ms,A,fu,ss,sv,adm}=GR.d,S=GR.n?ss.slice(-GR.n):ss,q=nz(GR.q),idx=Object.fromEntries(ss.map((s,i)=>[s.id,i])),cl=ss.filter(s=>!s.is_open);
-  const L=ms.filter(m=>(!GR.sv||m.servant_id===GR.sv)&&(!q||mt(m,GR.q))).sort((a,b)=>(sv[a.servant_id]||'~').localeCompare(sv[b.servant_id]||'~','ar')||a.name.localeCompare(b.name,'ar'));
+  const scope=adm||GR.d.all&&GR.sc==='all',mineOnly=!adm&&GR.d.all&&GR.sc==='mine',showSv=scope;
+  const L=ms.filter(m=>(!mineOnly||m.servant_id===me.id)&&(!GR.sv||!scope||m.servant_id===GR.sv)&&(GR.st==='all'||(GR.st==='act')===(m.status==='active'||m.status==='periodic'))&&(!q||mt(m,GR.q))).sort((a,b)=>(sv[a.servant_id]||'~').localeCompare(sv[b.servant_id]||'~','ar')||a.name.localeCompare(b.name,'ar'));
   const fm={};fu.forEach(f=>(fm[f.member_id]=fm[f.member_id]||[]).push(f.followup_date));
   const cell=(m,s)=>{if(A.has(s.id+m.id))return'p';const nx=ss[idx[s.id]+1],lo=s.session_date,hi=nx?nx.session_date:'9999';return(fm[m.id]||[]).some(d=>d>=lo&&d<hi)?'f':s.is_open?'o':'a'};
   const st=m=>{let p=0,ab=0,fo=0;cl.forEach(s=>{const c=cell(m,s);if(c==='p')p++;else{ab++;if(c==='f')fo++}});return[cl.length?Math.round(100*p/cl.length):0,ab?Math.round(100*fo/ab):'—']};
   const dl=s=>{const d=new Date(s.session_date+'T00:00:00');return d.getDate()+'/'+(d.getMonth()+1)+'<br><span class="m">'+['أحد','اثنين','ثلاثاء','أربعاء','خميس','جمعة','سبت'][d.getDay()]+'</span>'},E={p:'✅',f:'📞',a:'❌',o:'·'};
-  GR.x={L,S,cell,st,sv,adm};$('gt').innerHTML=`<div class="m" style="margin-bottom:4px">${L.length} شاب • ${S.length} اجتماع</div><div class="gw"><table class="gt"><thead><tr><th class="fc">الاسم</th>${adm?'<th>الخادم</th>':''}<th>حضور٪</th><th>افتقاد٪</th>${S.map(s=>`<th>${dl(s)}${s.is_open?'<br>🟢':''}<br><b>${L.filter(m=>A.has(s.id+m.id)).length}</b></th>`).join('')}</tr></thead><tbody>${L.map(m=>{const[a,f]=st(m);return`<tr><td class="fc" onclick="hist('${m.id}')" style="cursor:pointer">${esc(m.name)}${m.status==='paused'?' <span class="m">⏸</span>':''}</td>${adm?`<td class="m">${esc(sv[m.servant_id]||'—')}</td>`:''}<td>${a}</td><td>${f}</td>${S.map(s=>{const c=cell(m,s);return`<td class="x${c}"${adm?` onclick="gtog('${m.id}','${s.id}')" style="cursor:pointer"`:''}>${E[c]}</td>`}).join('')}</tr>`}).join('')}</tbody></table></div>`}
+  GR.x={L,S,cell,st,sv,adm:showSv};$('gt').innerHTML=`<div class="m" style="margin-bottom:4px">${L.length} شاب • ${S.length} اجتماع</div><div class="gw"><table class="gt"><thead><tr><th class="fc">الاسم</th>${showSv?'<th>الخادم</th>':''}<th>حضور٪</th><th>افتقاد٪</th>${S.map(s=>`<th>${dl(s)}${s.is_open?'<br>🟢':''}<br><b>${L.filter(m=>A.has(s.id+m.id)).length}</b></th>`).join('')}</tr></thead><tbody>${L.map(m=>{const[a,f]=st(m);return`<tr><td class="fc" ${adm||m.servant_id===me.id?`onclick="hist('${m.id}')" style="cursor:pointer"`:''}>${esc(m.name)}${m.status==='paused'?' <span class="m">⏸</span>':m.status==='new'?' <span class="m">🌱</span>':''}</td>${showSv?`<td class="m">${esc(sv[m.servant_id]||'—')}</td>`:''}<td>${a}</td><td>${f}</td>${S.map(s=>{const c=cell(m,s);return`<td class="x${c}"${adm?` onclick="gtog('${m.id}','${s.id}')" style="cursor:pointer"`:''}>${E[c]}</td>`}).join('')}</tr>`}).join('')}</tbody></table></div>`}
 async function impFu(){
   const f=$('ff').files[0];if(!f)return toast('اختار الملف');const ip=$('fp');ip.textContent='جاري القراءة…';
   try{
