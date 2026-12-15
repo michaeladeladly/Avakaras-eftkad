@@ -512,15 +512,20 @@ async function applyPlan(){const by={};Object.entries(DP.plan).forEach(([m,s])=>
   await SB.from('assignment_proposals').insert({plan:DP.plan,status:'approved',created_by:me.id,approved_at:new Date().toISOString()});DP=null;toast('تم اعتماد التوزيع');go('mem')}
 
 /* change requests */
-let OM=null,OMQ='';
-async function omFind(q){OMQ=q;const box=$('om');if(q.trim().length<2)return box.innerHTML='';
-  if(!OM){const{data,error}=await SB.rpc('other_members');if(error)return toast(error.message);OM=data}
-  if(q!==OMQ)return;const d=q.replace(/\D/g,''),L=OM.filter(m=>mt(m,q)||(d.length>=4&&String(m.phone||'').replace(/\D/g,'').includes(d))).slice(0,8);
-  box.innerHTML=L.map(m=>`<div class="r" style="margin-top:6px"><span>${esc(m.name)}</span><button class="b g" onclick="omOpen('${m.id}')">تعديل</button></div><div id="o_${m.id}"></div>`).join('')||'<div class="m">مفيش اسم بالشكل ده</div>'}
+let OM=null,OMQ='',MV='mine';
+const mvBar=()=>me.can_edit_all?`<div class="a" style="margin:0 0 8px"><button class="b ${MV==='mine'?'':'g'}" onclick="MV='mine';tMine()">👥 شبابي</button><button class="b ${MV==='all'?'':'g'}" onclick="MV='all';OMQ='';tMine()">🌍 كل الشباب</button></div>`:'';
+async function tAllM(){
+  if(!OM){const[{data,error},{data:mine}]=await Promise.all([SB.rpc('other_members'),SB.from('members').select('*').eq('servant_id',me.id)]);if(error)return toast(error.message);OM=data;window._mineList=mine||[]}
+  M(`${mvBar()}<div class="m">اختار «تعديل» عند أي شاب، والتعديل بيروح للأدمن يوافق عليه.</div><div class="stk"><input placeholder="🔍 اكتب الاسم أو الرقم" value="${esc(OMQ)}" oninput="OMQ=this.value;omDraw()"></div><div id="om"></div>`);omDraw()}
+function omDraw(){
+  const q=OMQ,d=q.replace(/\D/g,''),mine=(window._mineList||[]).filter(m=>m.status!=='new').map(m=>({...m,own:1,servant:'أنت'}));
+  const L=[...mine,...(OM||[]).map(m=>({...m,birth_day:m.birth_day,birth_month:m.birth_month}))].sort((a,b)=>a.name.localeCompare(b.name,'ar')).filter(m=>!q.trim()||mt(m,q)||(d.length>=4&&String(m.phone||'').replace(/\D/g,'').includes(d)));
+  const bd=m=>{const D=m.birth_day||m.birth_day,Mo=m.birth_month;return D&&Mo?`🎂 ${D}/${Mo}`:'🎂 مش متسجل'};
+  $('om').innerHTML=`<div class="m">${L.length} شاب</div>`+L.slice(0,60).map(m=>`<div class="c"><div class="r"><b>${esc(m.name)}</b>${m.own?`<button class="b g" onclick="MV='mine';openId='${m.id}';tMine()">تعديل</button>`:`<button class="b g" onclick="omOpen('${m.id}')">تعديل</button>`}</div><div class="m">${m.servant?'الخادم: '+esc(m.servant)+' • ':''}📞 <span dir="ltr">${esc(m.phone||'—')}</span> • ${bd(m)}</div><div id="o_${m.id}"></div></div>`).join('')+(L.length>60?'<div class="m">اكتب أكتر في البحث علشان تضيّق القايمة.</div>':'')}
 function omOpen(id){const m=OM.find(x=>x.id===id),b=$('o_'+id);b.innerHTML=b.innerHTML?'':fm('z',m)+`<button class="b ok" onclick="omSend('${id}')">إرسال التعديل للأدمن</button>`;
   document.querySelectorAll('#om [id^="o_"]').forEach(e=>{if(e!==b)e.innerHTML=''})}
 async function omSend(id){const p=rd('z');if(!p.name)return toast('اكتب الاسم');
-  const{error}=await SB.rpc('request_other_edit',{p_id:id,p_name:p.name,p_name_en:p.name_en,p_phone:p.phone,p_bd:p.birth_day,p_bm:p.birth_month});if(error)return toast(error.message);OM=null;toast('اتبعت للأدمن');tMine()}
+  const{error}=await SB.rpc('request_other_edit',{p_id:id,p_name:p.name,p_name_en:p.name_en,p_phone:p.phone,p_bd:p.birth_day,p_bm:p.birth_month});if(error)return toast(error.message);OM=null;toast('اتبعت للأدمن');MV='all';tMine()}
 async function setAll(id){const{error}=await SB.from('profiles').update({can_edit_all:$('pc'+id).checked}).eq('id',id);error?toast(error.message):toast('تم تحديث الصلاحية (تظهر للخادم لما يعمل refresh)')}
 
 const fm=(p,m={})=>`<input id="${p}n" placeholder="الاسم" value="${esc(m.name||'')}"><input id="${p}x" dir="ltr" placeholder="Name in English (اختياري)" value="${esc(m.name_en||'')}"><input id="${p}p" type="tel" placeholder="التليفون" value="${esc(m.phone||'')}"><div class="r"><input id="${p}d" type="number" placeholder="يوم الميلاد" value="${m.birth_day||''}"><input id="${p}m" type="number" placeholder="شهر" value="${m.birth_month||''}"></div>`;
@@ -530,9 +535,10 @@ const reqAdd=()=>{const p=rd('a');if(!p.name)return toast('اكتب الاسم')
 const reqEdit=async id=>{const p=rd('e');if(!p.name)return toast('اكتب الاسم');if(me.role!=='admin'&&!me.can_edit_members)return sendReq('edit',id,p);const{error}=await SB.rpc('servant_edit_member',{p_id:id,p_name:p.name,p_name_en:p.name_en,p_phone:p.phone,p_bd:p.birth_day||0,p_bm:p.birth_month||0});error?toast(error.message):(openId=null,ALC=null,toast(me.role==='admin'?'اتحفظ':'اتحفظ — الأدمن هيراجعه'),tMine())};
 const reqDel=id=>{if(window._d!==id){window._d=id;return toast('اضغط حذف تاني للتأكيد')}window._d=null;sendReq('delete',id,{name:(window._mn||{})[id]||''})};
 async function tMine(){
+  if(me.can_edit_all&&MV==='all')return tAllM();
   const[{data:ms0},{data:rq}]=await Promise.all([SB.from('members').select('*').order('name'),SB.from('change_requests').select('*').eq('requested_by',me.id).order('created_at',{ascending:false}).limit(15)]);
   const all=(ms0||[]).filter(m=>me.role!=='admin'||m.servant_id===me.id),ms=all.filter(m=>m.status!=='new'),nw=all.length-ms.length;window._mn={};(ms||[]).forEach(m=>_mn[m.id]=m.name);const st={pending:'⏳ منتظر',approved:'✅ اتوافق',rejected:'❌ اترفض'};
-  M(`${bdH(ms||[],14)}<div class="c"><b>طلب إضافة شاب</b>${fm('a')}<button class="b ok" onclick="reqAdd()">إرسال للأدمن</button></div>${nw?`<div class="c m">🌱 ${nw} جداد لسه مش داخلين الافتقاد، وهيظهروا هنا لما الأدمن يدخّلهم.</div>`:''}${me.can_edit_all?'<div class="c"><b>✏️ تعديل بيانات شاب تاني</b><input placeholder="🔍 اكتب اسمه أو رقمه" oninput="omFind(this.value)"><div id="om"></div></div>':''}
+  window._mineList=ms;M(`${mvBar()}${bdH(ms||[],14)}<div class="c"><b>طلب إضافة شاب</b>${fm('a')}<button class="b ok" onclick="reqAdd()">إرسال للأدمن</button></div>${nw?`<div class="c m">🌱 ${nw} جداد لسه مش داخلين الافتقاد، وهيظهروا هنا لما الأدمن يدخّلهم.</div>`:''}
   ${(ms||[]).map(m=>`<div class="c"><div class="r"><b>${esc(m.name)}</b><span><button class="b g" onclick="hist('${m.id}')">📜</button> <button class="b g" onclick="openId=openId==='${m.id}'?null:'${m.id}';tMine()">تعديل</button> <button class="b bad" onclick="reqDel('${m.id}')">حذف</button> <button class="b g" onclick="openId=openId==='r${m.id}'?null:'r${m.id}';tMine()">🙅 إعفاء</button></span></div>${bdl(m)}${openId===m.id?fm('e',m)+`<button class="b ok" onclick="reqEdit('${m.id}')">${me.role==='admin'||me.can_edit_members?'حفظ التعديل':'إرسال التعديل'}</button>`:''}${openId==='r'+m.id?`<div class="m">لو مش عايز تفتقد الشاب ده، ابعت الطلب للأدمن وهو اللي يقرر (ينقله لخادم تاني أو يوقف افتقاده).</div><select id="rr">${REL_WHY.map(w=>`<option>${w}</option>`).join('')}</select><textarea id="rn" rows="2" placeholder="تفاصيل (اختياري)"></textarea><button class="b ok" onclick="reqRel('${m.id}')">إرسال للأدمن</button>`:''}</div>`).join('')}
   <div class="m">طلباتك الأخيرة</div>${(rq||[]).map(r=>`<div class="c m">${{add:'إضافة',edit:'تعديل',delete:'حذف',release:'إعفاء'}[r.kind]} — ${esc(r.payload.name||'')} ${st[r.status]}</div>`).join('')}`)
 }
